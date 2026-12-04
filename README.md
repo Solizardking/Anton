@@ -17,6 +17,98 @@ plainly, and so should anything published about it.
 | --- | --- |
 | `ARISTOTLE.md` | The one-shot manifest: identity, mission, capability map, the rails, verdict law, environment, memory pointers, cost calibration, boot sequence. Self-contained — a fresh runtime reading only this file can operate. |
 | `README.md` | This file: what the agent is and how a runtime adopts it. |
+| `aristotle_solana/` | Python package (v0.1.0): `codegen` (risk_vault template + LLM generator + cargo gate), `agent` (submit/follow/properties/fix loop via aristotlelib), `cli` (`clawd-aristotle`). |
+| `aristotle_api/` | FastAPI backend wrapping the package + aristotlelib. |
+| `frontend/` | Vite + React + TypeScript UI that calls only the backend. |
+| `examples/risk_vault/` | The generated risk_vault crate (identical to `codegen.write_template` defaults) with SPEC, prompt, manifest, wiring notes. |
+| `hw/` | `risk_gate.sv` RTL + SPEC + `aristotle.f`; `hw/demo_bug/aristotle.f` builds the seeded `DEMO_CAP_BUG` variant (expect R-2 refuted). Kept at `hw/` because `clawd-aristotle hw` reads it from there. |
+| `tests/` | Package tests + backend safety tests (all against a mocked Aristotle). |
+
+## Web app: backend + frontend
+
+A local app for the same workflow: generate or upload a verification target, edit its SPEC, secret-scan it,
+submit it to Aristotle with a credit cap, follow the run, answer Aristotle's questions yourself, and read the
+property table exactly as returned.
+
+```
+make install      # .venv with aristotle_solana + aristotle_api (+ aristotlelib>=3.4), and frontend deps
+make dev          # backend http://127.0.0.1:8000  +  frontend http://127.0.0.1:5173
+make check        # pytest + frontend typecheck + frontend build
+docker compose up --build   # single container on http://127.0.0.1:8000 (UI + API)
+```
+
+**`make dev` runs in mock mode by default**: an in-memory Aristotle with sample projects (a completed run
+with a refutation, an OUT_OF_BUDGET run, a running task with a pending question). Nothing reaches Harmonic
+and no credits move. Set `ARISTOTLE_MODE=live` to use the real service.
+
+### Environment
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ARISTOTLE_MODE` | `mock` | `mock` (no network) or `live` (real Aristotle through aristotlelib). |
+| `ARISTOTLE_API_KEY` | unset | Live mode only. Read by aristotlelib inside the server; if unset the SDK's own credentials store (from `aristotle login`) is used. |
+| `ARISTOTLE_DEFAULT_CAP_CREDITS` | `300` | Cap pre-filled in the UI. |
+| `ARISTOTLE_MAX_CAP_CREDITS` | `5000` | Server refuses any cap above this. |
+| `ARISTOTLE_CAP_POLL_SECONDS` | `15` | How often the cap watcher reads the balance. |
+| `ARISTOTLE_APP_DATA_DIR` | `var` | Bundles and staging dirs. |
+| `ARISTOTLE_APP_HOST` / `ARISTOTLE_APP_PORT` | `127.0.0.1` / `8000` | `python -m aristotle_api` bind address. |
+| `ARISTOTLE_APP_STATIC_DIR` | unset | Serve a built frontend from the API (the Docker image sets it). |
+| `ARISTOTLE_APP_CORS_ORIGINS` | Vite dev origins | Comma-separated. |
+
+### API (all under `/api`, OpenAPI at `/api/docs`)
+
+| Method & path | What it does |
+| --- | --- |
+| `GET /health` | Mode, version, whether a key is configured (boolean only), cargo/gitleaks presence, 402 halt state. |
+| `GET /balance` | Credit balance (read-only). |
+| `GET /projects`, `GET /projects/{id}` | Projects; detail = tasks, run status, property table, counterexamples/evidence, artifacts, pending questions, cap-watch state. |
+| `GET /projects/{id}/stream` | Server-sent events with live status until the task ends. The UI falls back to polling. |
+| `GET /projects/{id}/questions` | Pending questions, verbatim. |
+| `POST /projects/{id}/questions/{qid}/answer` | Sends the human's typed answer verbatim. |
+| `GET /projects/{id}/fix-prompt` | Proposes fix/resume prompt text. Sends nothing. |
+| `POST /projects/{id}/cancel` | Cancels the running task. |
+| `POST /codegen` | VaultParams → risk_vault crate; runs the cargo gate if cargo is installed; returns SPEC, PROMPT, parsed `aristotle.toml`, scan. |
+| `POST /bundles/upload` | Upload a C/Rust/Verilog folder (multipart, relative paths). |
+| `GET /bundles/{id}`, `PUT /bundles/{id}/spec`, `PUT /bundles/{id}/prompt`, `POST /bundles/{id}/scan` | Inspect, edit (rescans), rescan. |
+| `POST /runs/submit/prepare` → `POST /runs/submit` | Billed. Prepare returns the confirm summary + one-time token; submit needs that token. |
+| `POST /runs/continue/prepare` → `POST /runs/continue` | Billed follow-up task on an existing project, same gate. |
+| `GET /runs/watchers` | Cap watchers and an audit list of billed actions taken through this server. |
+
+### Safety model (enforced server-side, covered by `tests/`)
+
+- **Confirm before spend.** Submit and continue are two-step. `prepare` checks the bundle and returns a summary
+  (project, scope, cap, estimated max spend, balance before/after, exact prompt, file list + content hash) and a
+  random one-time token bound to the SHA-256 of that exact payload, including the bundle's content hash. The
+  execute call must carry the same payload and token: any change (cap, name, scope, prompt, a SPEC edit) is
+  refused, a token is burned on its first use whether it matches or not, and tokens expire after 10 minutes.
+  The UI requires ticking an approval box on the confirm screen. Nothing in the server starts a run by itself:
+  the fix loop only proposes prompt text, and there is no auto-continue.
+- **No credit purchase.** No route, gateway method or UI element buys credits; the balance is read-only.
+- **The key stays on the server.** It comes only from `ARISTOTLE_API_KEY` or the SDK's own store, read by
+  aristotlelib. No endpoint accepts, returns or logs it; `/health` reports a boolean from
+  `aristotlelib.api_request.api_key_source()`; error text is scrubbed of the key and key-shaped strings; a log
+  filter redacts it.
+- **Questions are human-answered.** They are shown verbatim with Aristotle's suggestions as reference text; the
+  only code path that answers one is the answer endpoint, with exactly what the human typed.
+- **Verdicts exactly as returned.** Property statuses pass through unchanged (aristotle_solana labels the SDK's
+  FAILED as UNRESOLVED, like the web app). Only PROVED is a pass. A run that ended OUT_OF_BUDGET or
+  COMPLETE_WITH_ERRORS is shown as "no verdict / partial"; FAILED and CANCELED runs have no verdict either.
+- **Secret scan blocks upload.** gitleaks (when installed, with our config so an uploaded `.gitleaks.toml` or
+  `.gitleaksignore` can't disable rules) plus a regex scan for keys, PEM blocks, Solana keypair arrays and
+  sensitive file names. Any finding, a scanner error, or a bundle changed since its scan blocks prepare and
+  submit. Findings show rule/file/line, never the secret. Only the listed files are staged for upload
+  (no `target/`, `.git`, symlinks).
+- **Cancel at cap, on by default.** Each run gets a watcher that measures spend as the drop in the org balance
+  since submit and cancels the task once it reaches the cap. Turning it off is an explicit, confirmed choice.
+  If the balance can't be read, the watcher cancels (fail closed), and prepare refuses cancel-at-cap runs when
+  the balance is unreadable. Balance is org-wide, so concurrent runs make the watcher cancel early, never late;
+  overshoot of up to one poll interval is possible.
+- **402 stops everything.** A 402 from Aristotle is returned to the UI as-is, nothing retries or pays, and all
+  billed actions are refused (HTTP 423) until the server restarts.
+- **Mock by default.** Tests replace Aristotle with an in-memory gateway or a fake `aristotlelib` and block
+  non-local sockets.
+
+Branding: the only ticker is $CLAWD; nothing in this app promises returns.
 
 ## How a runtime adopts the agent
 

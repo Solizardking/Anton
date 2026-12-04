@@ -1,0 +1,43 @@
+[requested_properties.no_panic]
+kind = "natural_language"
+property = "No public function in src/lib.rs panics or overflows for any inputs and any reachable Vault state."
+
+[requested_properties.daily_cap_invariant]
+kind = "natural_language"
+property = "In src/lib.rs, starting from Vault::new and for any sequence of calls to every public method with arbitrary signers, amounts and non-decreasing `now`, spent_today never exceeds MAX_DAILY (2000000000). Callers pass a `now` that comes from the Solana Clock sysvar."
+
+[requested_properties.trade_cap]
+kind = "natural_language"
+property = "agent_spend returns Err(OverTradeCap) and leaves the Vault unchanged whenever amount > MAX_TRADE (500000000)."
+
+[requested_properties.error_is_noop]
+kind = "natural_language"
+property = "For every public method, when it returns Err, the Vault is identical to its state before the call."
+
+[requested_properties.agent_auth]
+kind = "natural_language"
+property = "agent_spend and agent_settle return Err(Unauthorized) and change nothing unless signer == agent."
+
+[requested_properties.owner_auth]
+kind = "natural_language"
+property = "withdraw, set_paused and reset_breaker return Err(Unauthorized) and change nothing unless signer == owner."
+
+[requested_properties.breaker_trips]
+kind = "natural_language"
+property = "After agent_settle records losses within one day window totalling at least MAX_DAILY_LOSS (1000000000), tripped is true, and every later agent_spend returns Err(Tripped) until the owner calls reset_breaker."
+
+[requested_properties.paused_blocks_agent]
+kind = "natural_language"
+property = "While paused is true, agent_spend returns Err(Paused) and changes nothing."
+
+[requested_properties.owner_exit]
+kind = "natural_language"
+property = "withdraw by the owner of any amount <= balance succeeds regardless of paused and tripped, and decreases balance by exactly that amount."
+
+[requested_properties.conservation]
+kind = "natural_language"
+property = "balance changes only by: +amount on deposit, -amount on withdraw and agent_spend, +proceeds on agent_settle. No other method changes balance."
+
+[requested_properties.window_monotone]
+kind = "natural_language"
+property = "day_start never decreases, and a call with now < day_start returns Err(ClockWentBackwards) and changes nothing."
