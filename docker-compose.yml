@@ -1,0 +1,16 @@
+# Local only. Mock mode by default; set ARISTOTLE_MODE=live and ARISTOTLE_API_KEY in your shell/.env to go live.
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      ARISTOTLE_MODE: ${ARISTOTLE_MODE:-mock}
+      ARISTOTLE_API_KEY: ${ARISTOTLE_API_KEY:-}
+      ARISTOTLE_DEFAULT_CAP_CREDITS: ${ARISTOTLE_DEFAULT_CAP_CREDITS:-300}
+      ARISTOTLE_MAX_CAP_CREDITS: ${ARISTOTLE_MAX_CAP_CREDITS:-5000}
+      ARISTOTLE_APP_CORS_ORIGINS: http://127.0.0.1:8000,http://localhost:8000
+    volumes:
+      - aristotle-data:/data
+volumes:
+  aristotle-data:

@@ -1,0 +1,1 @@
+Formally verify the crate `risk_vault` as specified in SPEC.md. Report a result for each numbered requirement R-n. For any refuted requirement, return a program that reproduces the counterexample. List every assumption you added and any function no property reaches. Do not modify src/lib.rs.

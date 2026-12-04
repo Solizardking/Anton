@@ -1,0 +1,7 @@
+.venv
+var
+frontend/node_modules
+frontend/dist
+**/target
+.git
+.env
