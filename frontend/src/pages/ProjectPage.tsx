@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, fmtCredits, type ContinuePayload, type Health, type Prepared, type ProjectDetail, type Question } from "../api";
 import { ConfirmScreen, ErrorBox, PropertyTable, RunBanner } from "../components";
+import { subscribeProjectStream } from "../stream";
 
 function QuestionCard({ projectId, q, onDone }: { projectId: string; q: Question; onDone: () => void }) {
   const [text, setText] = useState("");
@@ -46,22 +47,21 @@ export default function ProjectPage({ health }: { health: Health | null }) {
   useEffect(load, [load]);
   useEffect(() => { if (health) setCap(health.default_cap_credits); }, [health]);
 
-  // Live status: SSE from our backend, with a polling fallback.
+  // Live status: authenticated SSE from our backend (see stream.ts for why
+  // this is fetch-based, not EventSource), with a polling fallback.
   useEffect(() => {
     if (!d?.run.running) return;
-    let es: EventSource | null = null;
     let poll: number | undefined;
-    try {
-      es = new EventSource(`/api/projects/${encodeURIComponent(id)}/stream`);
-      es.addEventListener("status", (ev) => {
-        const s = JSON.parse((ev as MessageEvent).data);
+    const startPoll = () => { if (!poll) poll = window.setInterval(load, 5000); };
+    const unsubscribe = subscribeProjectStream(id, {
+      onStatus: (s) => {
         setLive(`${s.run.status} · ${s.pending_questions} pending question(s)${s.cap_watch ? ` · spent ${fmtCredits(s.cap_watch.spent_credits)}/${fmtCredits(s.cap_watch.cap_credits)} (${s.cap_watch.state})` : ""}`);
         load();
-      });
-      es.addEventListener("done", () => { es?.close(); load(); });
-      es.onerror = () => { es?.close(); poll = window.setInterval(load, 5000); };
-    } catch { poll = window.setInterval(load, 5000); }
-    return () => { es?.close(); if (poll) window.clearInterval(poll); };
+      },
+      onDone: () => load(),
+      onFallback: startPoll,
+    });
+    return () => { unsubscribe(); if (poll) window.clearInterval(poll); };
   }, [d?.run.running, id, load]);
 
   const propose = async (kind: "fix" | "resume") => {
