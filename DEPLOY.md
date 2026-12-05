@@ -1,5 +1,8 @@
 # Deploy Aristotle to AWS (account `468325016687`, profile `clawd`, region `us-east-1`)
 
+> **Fly.io alternative:** see [DEPLOY-FLY.md](DEPLOY-FLY.md) (single app, backend + UI + Ergo; no AWS needed).
+
+
 Do this on the operator Mac, not in CI. The box used to author this stack has no AWS credentials and must not be used to deploy.
 
 Deployed config stays in **mock** mode by default. Live submit still needs the FastAPI prepare/confirm token, the credit cap, cancel-at-cap, and an explicit go from the owner.

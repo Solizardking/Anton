@@ -1,0 +1,32 @@
+# One image for Fly: built Vite UI + FastAPI (same origin, SPA fallback) + the Ergo node in the same machine.
+# Ergo talks to FastAPI over loopback (ARISTOTLE_BACKEND_URL=http://127.0.0.1:8000). Mock mode by default.
+FROM node:22-slim AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM golang:1.24-bookworm AS ergo
+WORKDIR /src
+COPY ergo/go.mod ergo/go.sum ./
+RUN go mod download
+COPY ergo/ ./
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o /out/aristotle-ergo ./cmd/aristotle-ergo
+
+FROM python:3.13-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    ARISTOTLE_MODE=mock ARISTOTLE_APP_DATA_DIR=/data ARISTOTLE_APP_STATIC_DIR=/app/static \
+    ARISTOTLE_APP_HOST=0.0.0.0 ARISTOTLE_APP_PORT=8000 \
+    ARISTOTLE_BACKEND_URL=http://127.0.0.1:8000 ERGO_HEALTH_ADDR=127.0.0.1:8081
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY aristotle_solana/ aristotle_solana/
+COPY aristotle_api/ aristotle_api/
+RUN pip install --no-cache-dir ".[server]"
+COPY --from=web /web/dist /app/static
+COPY --from=ergo /out/aristotle-ergo /usr/local/bin/aristotle-ergo
+COPY deploy/fly-entrypoint.sh /usr/local/bin/fly-entrypoint.sh
+RUN chmod +x /usr/local/bin/fly-entrypoint.sh && useradd -m app && mkdir -p /data && chown app:app /data
+EXPOSE 8000
+ENTRYPOINT ["/usr/local/bin/fly-entrypoint.sh"]
