@@ -4,7 +4,7 @@ from aristotle_api.config import Settings
 from aristotle_api.main import create_app
 from fastapi.testclient import TestClient
 
-from conftest import make_vault, submit_payload
+from conftest import make_vault, sign_test_token, submit_payload
 
 
 def _submit(client, cap=10, **kw):
@@ -36,15 +36,20 @@ def test_submit_persists_record_and_lists_it(client):
 
 
 def test_records_survive_app_rebuild(settings, gw):
+    token = sign_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
     app1 = create_app(settings, gw)
     with TestClient(app1) as c:
+        c.headers.update(headers)
         res = _submit(c)
         rid, pid = res["record_id"], res["project_id"]
     # New app process, same data dir, same mock gateway object is fine; persistence is the sqlite file.
     app2 = create_app(settings, gw)
     with TestClient(app2) as c2:
+        c2.headers.update(headers)
         rec = c2.get(f"/api/runs/records/{rid}").json()
         assert rec["project_id"] == pid and rec["action"] == "submit"
+        assert rec["dynamic_user_id"]
 
 
 def test_cancel_at_cap_record_is_billing_stop(client, clock):

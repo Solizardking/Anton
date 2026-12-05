@@ -71,6 +71,8 @@ For Lean bundles, Aristotle is only for the lemmas our own prover (lean-prover, 
 The prover's cold start (scale-to-zero) can take about a minute; a 503 from the gateway is reported as-is and the run is
 never silently rerouted to Aristotle. Verdict wording is unchanged: "formally verified under documented assumptions".
 
+The UI uses Dynamic (email OTP + EVM / Solana / Bitcoin wallets) and sends the Dynamic JWT as a Bearer token. The FastAPI app verifies it against the environment JWKS; `/api/health` is the only unauthenticated API route. Ergo uses a shared service secret, never an anonymous call.
+
 ### Environment
 
 | Variable | Default | Meaning |

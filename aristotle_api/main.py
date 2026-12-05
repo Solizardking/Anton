@@ -22,6 +22,7 @@ from aristotle_solana import codegen
 from aristotle_solana.prover import ProverClient, ProverError, lean_holes
 
 from . import __version__, redact, verdicts
+from .auth import AuthError, authenticate, is_public_path
 from .bundles import BundleError, BundleStore
 from .capwatch import CapWatcher
 from .config import Settings
@@ -141,8 +142,19 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
     else:
         app.state.records = RunStore(settings.data_dir / "runs.sqlite")
 
+    @app.middleware("http")
+    async def require_auth(request: Request, call_next):
+        if is_public_path(request.url.path, request.method):
+            return await call_next(request)
+        try:
+            request.state.principal = authenticate(request, settings)
+        except AuthError as exc:
+            return JSONResponse({"detail": exc.detail}, status_code=401)
+        return await call_next(request)
+
+    # CORS must be added last so it is the outermost middleware and 401s get ACAO headers.
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PUT"],
-                       allow_headers=["content-type"], allow_credentials=False)
+                       allow_headers=["authorization", "content-type"], allow_credentials=False)
 
     # ---- errors (all messages pass through redact)
     def _err(status: int, msg: str) -> JSONResponse:
@@ -167,6 +179,20 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
     @app.exception_handler(ConfirmationError)
     async def _confirm(request: Request, exc: ConfirmationError):
         return _err(exc.status_code, str(exc))
+
+    def _actor(request: Request) -> dict:
+        p = getattr(request.state, "principal", None)
+        if p is None:
+            return {}
+        return {"dynamic_user_id": p.user_id, "auth_kind": p.kind}
+
+    def _visible_record(rec: dict, request: Request) -> bool:
+        p = getattr(request.state, "principal", None)
+        if p is None:
+            return False
+        if p.kind == "service":
+            return True
+        return rec.get("dynamic_user_id") == p.user_id
 
     def _pid(project_id: str) -> str:
         if not PID_RE.match(project_id):
@@ -306,13 +332,14 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
         return {"watchers": app.state.watcher.all(), "audit": app.state.runs}
 
     @app.get("/api/runs/records")
-    async def list_records():
-        return {"records": app.state.records.list()}
+    async def list_records(request: Request):
+        recs = [r for r in app.state.records.list() if _visible_record(r, request)]
+        return {"records": recs}
 
     @app.get("/api/runs/records/{record_id}")
-    async def get_record(record_id: str):
+    async def get_record(record_id: str, request: Request):
         rec = app.state.records.get(record_id)
-        if rec is None:
+        if rec is None or not _visible_record(rec, request):
             raise HTTPException(404, "record not found")
         return rec
 
@@ -473,7 +500,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
                              if r else None)(_prover_gate(req.bundle_id))}}
 
     @app.post("/api/runs/submit")
-    async def submit(req: SubmitRequest):
+    async def submit(request: Request, req: SubmitRequest):
         _not_halted()
         _cap(req.cap_credits)
         payload = _submit_payload(req)
@@ -492,6 +519,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
                  "cap_credits": req.cap_credits, "cancel_at_cap": req.cancel_at_cap}
         app.state.runs.append(audit)
         rec = app.state.records.create({
+            **_actor(request),
             "action": "submit",
             "project_id": res["project_id"],
             "task_id": res.get("task_id"),
@@ -533,7 +561,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
             "questions": req.questions, "prompt": payload["prompt"]}}
 
     @app.post("/api/runs/continue")
-    async def continue_run(req: ContinueRequest):
+    async def continue_run(request: Request, req: ContinueRequest):
         _not_halted()
         _pid(req.project_id)
         _cap(req.cap_credits)
@@ -549,6 +577,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
         app.state.runs.append({"t": time.time(), "action": "continue", "project_id": req.project_id,
                                "cap_credits": req.cap_credits, "cancel_at_cap": req.cancel_at_cap})
         rec = app.state.records.create({
+            **_actor(request),
             "action": "continue",
             "project_id": req.project_id,
             "task_id": res.get("task_id"),

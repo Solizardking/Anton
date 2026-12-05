@@ -7,7 +7,7 @@ import socket
 import pytest
 from fastapi.testclient import TestClient
 
-from aristotle_api.config import Settings
+from aristotle_api.config import DEFAULT_DYNAMIC_ENVIRONMENT_ID, Settings
 from aristotle_api.gateway import MockGateway
 from aristotle_api.main import create_app
 
@@ -25,6 +25,52 @@ def _guarded_connect(self, address):
 def no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _guarded_connect)
     monkeypatch.delenv("ARISTOTLE_API_KEY", raising=False)
+
+
+
+# Local RSA JWKS so tests never fetch Dynamic over the network.
+_AUTH_KEY = None
+_AUTH_JWKS = None
+TEST_DYNAMIC_SUB = "test-user-1"
+
+
+def _auth_pair():
+    global _AUTH_KEY, _AUTH_JWKS
+    if _AUTH_KEY is None:
+        import jwt
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from jwt.utils import to_base64url_uint
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        pub = key.public_key().public_numbers()
+        _AUTH_KEY = key
+        _AUTH_JWKS = {"keys": [{
+            "kty": "RSA", "kid": "test-1", "alg": "RS256", "use": "sig",
+            "n": to_base64url_uint(pub.n).decode(),
+            "e": to_base64url_uint(pub.e).decode(),
+        }]}
+        # jwt imported so the encoder is available in sign_test_token
+        del jwt
+    return _AUTH_KEY, _AUTH_JWKS
+
+
+def sign_test_token(**claims) -> str:
+    import time
+    import jwt as pyjwt
+
+    key, _ = _auth_pair()
+    now = int(time.time())
+    env = DEFAULT_DYNAMIC_ENVIRONMENT_ID
+    payload = {
+        "iss": f"app.dynamicauth.com/{env}",
+        "aud": env,
+        "sub": TEST_DYNAMIC_SUB,
+        "iat": now,
+        "exp": now + 3600,
+        "scope": "user:basic",
+        **claims,
+    }
+    return pyjwt.encode(payload, key, algorithm="RS256", headers={"kid": "test-1"})
 
 
 class Clock:
@@ -50,11 +96,39 @@ def gw(clock):
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(mode="mock", data_dir=tmp_path / "data", cap_poll_seconds=3600, default_cap_credits=300)
+    _, jwks = _auth_pair()
+    env = DEFAULT_DYNAMIC_ENVIRONMENT_ID
+    return Settings(
+        mode="mock",
+        data_dir=tmp_path / "data",
+        cap_poll_seconds=3600,
+        default_cap_credits=300,
+        dynamic_environment_id=env,
+        dynamic_issuer=f"app.dynamicauth.com/{env}",
+        dynamic_audience=env,
+        dynamic_jwks=jwks,
+    )
 
 
 @pytest.fixture
-def client(settings, gw):
+def auth_token():
+    return sign_test_token()
+
+
+@pytest.fixture
+def client(settings, gw, auth_token):
+    app = create_app(settings, gw)
+    with TestClient(app) as c:
+        c.headers["Authorization"] = f"Bearer {auth_token}"
+        c.gw = gw
+        c.app_ = app
+        c.auth_token = auth_token
+        yield c
+
+
+@pytest.fixture
+def raw_client(settings, gw):
+    """TestClient with no Authorization header."""
     app = create_app(settings, gw)
     with TestClient(app) as c:
         c.gw = gw

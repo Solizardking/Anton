@@ -9,13 +9,15 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
 
 type Client struct {
-	BaseURL string
-	HTTP    *http.Client
+	BaseURL       string
+	HTTP          *http.Client
+	ServiceSecret string // ARISTOTLE_SERVICE_SECRET; never logged
 }
 
 func New(baseURL string) *Client {
@@ -23,9 +25,11 @@ func New(baseURL string) *Client {
 	if u == "" {
 		u = "http://127.0.0.1:8000"
 	}
+	secret := strings.TrimSpace(os.Getenv("ARISTOTLE_SERVICE_SECRET"))
 	return &Client{
-		BaseURL: u,
-		HTTP:    &http.Client{Timeout: 30 * time.Second},
+		BaseURL:       u,
+		HTTP:          &http.Client{Timeout: 30 * time.Second},
+		ServiceSecret: secret,
 	}
 }
 
@@ -200,6 +204,9 @@ func (c *Client) post(path string, payload any, dest any) error {
 }
 
 func (c *Client) do(req *http.Request, dest any) error {
+	if c.ServiceSecret != "" {
+		req.Header.Set("Authorization", "Bearer "+c.ServiceSecret)
+	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err

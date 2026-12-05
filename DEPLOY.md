@@ -11,6 +11,10 @@ There are two stacks:
 
 Ergo reaches FastAPI via `ARISTOTLE_BACKEND_URL` (the SAM `ApiUrl` output).
 
+Auth is **Dynamic** (sandbox environment id `70790161-7909-43dc-9d2b-47c67956d943`, public). The UI sends the Dynamic access token as `Authorization: Bearer`. FastAPI verifies it with RS256 against the environment JWKS (`https://app.dynamicauth.com/api/v0/sdk/<env>/.well-known/jwks`), checking `iss` / `aud` / `exp` and `scope` including `user:basic`. `/api/health` is public; everything else under `/api` returns 401 without a valid token. Ergo authenticates with `ARISTOTLE_SERVICE_SECRET` (Secrets Manager placeholder `aristotle/ARISTOTLE_SERVICE_SECRET`, no value at first deploy). There is no Cognito user pool and no API Gateway JWT authorizer — Dynamic's issuer is not an OIDC discovery URL.
+
+After CloudFront is up, add the CloudFront origin (e.g. `https://dxxxx.cloudfront.net`) to **Allowed Origins (Security)** in the Dynamic console, and confirm **Email OTP** and **Embedded Wallets** are enabled.
+
 ## Prerequisites on the Mac
 
 - AWS CLI v2, logged in as profile `clawd` (account `468325016687`)
@@ -149,14 +153,14 @@ Assumes mock mode, almost no traffic, one Fargate task left running, empty Dynam
 | Resource | Idle estimate |
 | --- | --- |
 | ECS Fargate 0.25 vCPU / 0.5 GB, 1 task, 730 h | **~$9.00** (CPU ~$7.40 + memory ~$1.60) |
-| Secrets Manager, 2 secrets | **~$0.80** ($0.40 each) |
+| Secrets Manager, 3 secrets | **~$1.20** ($0.40 each) |
 | CloudWatch Logs (quiet, 14-day retention) | **~$0–1** |
 | S3 (frontend) + CloudFront (no traffic) | **~$0–0.10** |
 | Lambda + HTTP API + DynamoDB on-demand | **~$0** at zero requests |
 | VPC (public subnets only, no NAT, no ALB) | **~$0** |
 | ECR image storage | **~$0.10** |
-| **Total, task left on** | **about $10–12 / month** |
-| **Total, Fargate desired count 0** | **about $1 / month** |
+| **Total, task left on** | **about $10–13 / month** |
+| **Total, Fargate desired count 0** | **about $1–2 / month** |
 
 A NAT gateway or an Application Load Balancer would add ~$16–32 each and are intentionally not used.
 
@@ -165,7 +169,7 @@ A NAT gateway or an Application Load Balancer would add ~$16–32 each and are i
 Still needs an explicit OK from the owner, per project:
 
 1. Keep the deployed `AristotleMode` at `mock` until that OK.
-2. Put the real `ARISTOTLE_API_KEY` into the Secrets Manager placeholder (`aristotle/ARISTOTLE_API_KEY`) from the Mac — never commit it.
+2. Put the real `ARISTOTLE_API_KEY` into the Secrets Manager placeholder (`aristotle/ARISTOTLE_API_KEY`) from the Mac — never commit it. Put a long random value in `aristotle/ARISTOTLE_SERVICE_SECRET` and map it to `ARISTOTLE_SERVICE_SECRET` on both Lambda and the Ergo task (empty placeholders have no version, so do not attach them until they have a value).
 3. Attach that secret to the Lambda function (and only then set `AristotleMode=live` on a SAM redeploy). Map it as the env var `ARISTOTLE_API_KEY`; do not print it.
 4. Redeploy SAM with `CorsOrigins` still including the CloudFront URL, and `AristotleMode=live`.
 5. Confirm the credit cap (default 300, max 5000) and cancel-at-cap stay on.

@@ -16,7 +16,7 @@ Vite UI  →  FastAPI (:8000)  →  aristotlelib / clawd-aristotle
 
 ## Rails (this slice)
 
-- **Own backend only.** Generator, Verifier and FixLoop call this repo's FastAPI app (`ARISTOTLE_BACKEND_URL`, default `http://127.0.0.1:8000`). Go never talks to Aristotle, aristotlelib, or Anthropic itself.
+- **Own backend only.** Generator, Verifier and FixLoop call this repo's FastAPI app (`ARISTOTLE_BACKEND_URL`, default `http://127.0.0.1:8000`). Go never talks to Aristotle, aristotlelib, or Anthropic itself. Deployed calls send `ARISTOTLE_SERVICE_SECRET` as a Bearer token; the API never accepts anonymous Ergo traffic.
 - **Mock by default.** `ARISTOTLE_MODE` is `mock` unless set to `live`. The FastAPI app is also mock by default. Live submit still has to pass the Go gates and the backend's prepare/confirm + cap.
 - **Credit cap.** Default 300 credits, hard max 5000 (`ARISTOTLE_DEFAULT_CAP_CREDITS` / `ARISTOTLE_MAX_CAP_CREDITS`). A cap above the max, or spend that would exceed the approved cap, is refused.
 - **Per-project OK.** `project_gate` issues a one-time token bound to the exact intent (action, project, cap, prompt, bundle hash). `verifier` will not treat a submit as authorized without a valid unused token. The token is burned on first use, match or not. Tokens expire after 10 minutes.

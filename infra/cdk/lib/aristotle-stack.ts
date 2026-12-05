@@ -88,6 +88,10 @@ export class AristotleStack extends cdk.Stack {
       name: "aristotle/ANTHROPIC_API_KEY",
       description: "Placeholder for ANTHROPIC_API_KEY. Put a value only if using LLM codegen; never commit it.",
     });
+    const serviceSecret = new secretsmanager.CfnSecret(this, "ServiceSecret", {
+      name: "aristotle/ARISTOTLE_SERVICE_SECRET",
+      description: "Placeholder for the Ergo-to-backend shared secret. Put a value after deploy; never commit it.",
+    });
 
     // Public subnets only, no NAT gateway (avoids ~$32/month idle). The Ergo
     // task gets a public IP so it can reach the SAM HTTP API; it has no inbound
@@ -184,5 +188,6 @@ export class AristotleStack extends cdk.Stack {
     new cdk.CfnOutput(this, "ErgoImageUri", { value: imageUri });
     new cdk.CfnOutput(this, "AristotleApiKeySecretArn", { value: aristotleKey.ref });
     new cdk.CfnOutput(this, "AnthropicApiKeySecretArn", { value: anthropicKey.ref });
+    new cdk.CfnOutput(this, "ServiceSecretArn", { value: serviceSecret.ref });
   }
 }

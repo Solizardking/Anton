@@ -9,6 +9,9 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
+
+DEFAULT_DYNAMIC_ENVIRONMENT_ID = "70790161-7909-43dc-9d2b-47c67956d943"
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -34,6 +37,15 @@ class Settings:
     runs_table: str | None = None  # DynamoDB table name; sqlite under data_dir when unset
     aws_region: str | None = None
     require_prover_first: bool = True  # Lean bundles must go through our own prover before Aristotle
+    # Dynamic auth (environment id is public, not a secret).
+    dynamic_environment_id: str = DEFAULT_DYNAMIC_ENVIRONMENT_ID
+    dynamic_issuer: str = f"app.dynamicauth.com/{DEFAULT_DYNAMIC_ENVIRONMENT_ID}"
+    dynamic_audience: str = DEFAULT_DYNAMIC_ENVIRONMENT_ID
+    dynamic_jwks_url: str = (
+        f"https://app.dynamicauth.com/api/v0/sdk/{DEFAULT_DYNAMIC_ENVIRONMENT_ID}/.well-known/jwks"
+    )
+    dynamic_jwks: dict[str, Any] | None = None  # test fixture; skips the network JWKS fetch
+    service_secret: str | None = None  # Ergo shared secret; never logged or returned
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -52,7 +64,20 @@ class Settings:
             runs_table=(os.environ.get("ARISTOTLE_RUNS_TABLE") or "").strip() or None,
             require_prover_first=_bool("ARISTOTLE_REQUIRE_PROVER_FIRST", True),
             aws_region=(os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "").strip() or None,
+            dynamic_environment_id=(os.environ.get("DYNAMIC_ENVIRONMENT_ID") or DEFAULT_DYNAMIC_ENVIRONMENT_ID).strip(),
+            service_secret=(os.environ.get("ARISTOTLE_SERVICE_SECRET") or "").strip() or None,
         )
+        env_id = s.dynamic_environment_id
+        s.dynamic_issuer = (os.environ.get("DYNAMIC_ISSUER") or f"app.dynamicauth.com/{env_id}").strip()
+        s.dynamic_audience = (os.environ.get("DYNAMIC_AUDIENCE") or env_id).strip()
+        s.dynamic_jwks_url = (
+            os.environ.get("DYNAMIC_JWKS_URL")
+            or f"https://app.dynamicauth.com/api/v0/sdk/{env_id}/.well-known/jwks"
+        ).strip()
+        raw_jwks = (os.environ.get("DYNAMIC_JWKS_JSON") or "").strip()
+        if raw_jwks:
+            import json
+            s.dynamic_jwks = json.loads(raw_jwks)
         if cors:
             s.cors_origins = [o.strip() for o in cors.split(",") if o.strip()]
         return s

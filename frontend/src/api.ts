@@ -1,6 +1,8 @@
 // Every request goes to our own backend under /api. The browser never sees an Aristotle API key and
 // never calls Aristotle directly.
 
+import { dynamicClient } from "./dynamicClient";
+
 export interface Health {
   ok: boolean; version: string; mode: "mock" | "live"; api_key_configured: boolean; cargo: boolean;
   gitleaks: boolean; halted: null | { at: number; reason: string }; default_cap_credits: number;
@@ -54,6 +56,10 @@ export class ApiError extends Error {
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
+  // Access token (minifiedJwt) from the JS SDK. Never send the ID token.
+  // See https://www.dynamic.xyz/docs/auth/tokens and dynamicClient.token.
+  const token = dynamicClient.token;
+  if (token) (init.headers as Record<string, string>)["Authorization"] = `Bearer ${token}`;
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) {
     init.body = JSON.stringify(body);
