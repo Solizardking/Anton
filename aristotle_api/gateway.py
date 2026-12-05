@@ -59,6 +59,9 @@ def _iso(v: Any) -> str | None:
     if v is None:
         return None
     if isinstance(v, datetime):
+        # aristotlelib returns naive datetimes that are already UTC; astimezone() would read them as host-local.
+        if v.tzinfo is None:
+            v = v.replace(tzinfo=timezone.utc)
         return v.astimezone(timezone.utc).isoformat()
     return str(v)
 
