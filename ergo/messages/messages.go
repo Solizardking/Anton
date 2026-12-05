@@ -15,6 +15,7 @@ type Intent struct {
 	Name       string `json:"name"`
 	Prompt     string `json:"prompt"`
 	BundleHash string `json:"bundle_hash"`
+	BundleID   string `json:"bundle_id"`
 }
 
 type CheckCap struct {
@@ -60,23 +61,37 @@ type Property struct {
 	Status string
 }
 
+type Question struct {
+	QuestionID  string
+	Content     string
+	Suggestions []string
+	State       string
+}
+
 type SubmitResult struct {
 	OK          bool
 	Reason      string
 	Mode        string
 	TaskStatus  string
 	ProjectID   string
+	RecordID    string
+	BillingStop bool
+	HasVerdict  bool
+	Label       string
 	Properties  []Property
+	Questions   []Question
 }
 
 type GenerateVault struct {
+	Name   string
 	OutDir string
 }
 
 type GenerateVaultResult struct {
-	OK     bool
-	Reason string
-	Cmd    []string
+	OK       bool
+	Reason   string
+	BundleID string
+	Name     string
 }
 
 type ProposeFix struct {

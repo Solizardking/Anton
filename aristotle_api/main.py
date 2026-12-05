@@ -26,6 +26,7 @@ from .capwatch import CapWatcher
 from .config import Settings
 from .confirm import ConfirmationError, ConfirmationStore
 from .gateway import TERMINAL, GatewayError, LiveGateway, MockGateway, PaymentRequired
+from .records import RunStore
 
 log = logging.getLogger("aristotle_api")
 
@@ -119,9 +120,24 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
     app.state.gw = gateway
     app.state.bundles = BundleStore(settings.data_dir)
     app.state.confirm = ConfirmationStore(settings.confirm_ttl_seconds)
-    app.state.watcher = CapWatcher(gateway, settings.cap_poll_seconds)
+    def _on_watch_update(st: dict) -> None:
+        billing_stop = st.get("state") == "canceled_at_cap"
+        status = "OUT_OF_BUDGET" if billing_stop else None
+        fields = {"cap_watch": {k: v for k, v in st.items() if k != "events"}, "billing_stop": billing_stop}
+        if billing_stop:
+            fields["status"] = "OUT_OF_BUDGET"
+            fields["run"] = verdicts.task_view("OUT_OF_BUDGET")
+        elif isinstance(st.get("state"), str) and st["state"].startswith("finished:"):
+            fields["status"] = st["state"].split(":", 1)[1]
+        app.state.records.update_by_project(st["project_id"], **fields)
+
+    app.state.watcher = CapWatcher(gateway, settings.cap_poll_seconds, on_update=_on_watch_update)
     app.state.halted = None
-    app.state.runs = []  # audit of billed actions taken through this server
+    app.state.runs = []  # in-memory audit of billed actions (also persisted via records)
+    if settings.runs_table:
+        app.state.records = RunStore(table=settings.runs_table, region=settings.aws_region)
+    else:
+        app.state.records = RunStore(settings.data_dir / "runs.sqlite")
 
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PUT"],
                        allow_headers=["content-type"], allow_credentials=False)
@@ -185,11 +201,39 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
             p["run"] = verdicts.task_view(p.get("latest_run_status"))
         return {"projects": items}
 
+    def _presented_status(project_id: str, gateway_status: str | None) -> str | None:
+        st = app.state.watcher.state(project_id)
+        if st and st.get("state") == "canceled_at_cap":
+            return "OUT_OF_BUDGET"
+        recs = app.state.records.list_by_project(project_id)
+        if recs and recs[0].get("billing_stop"):
+            return "OUT_OF_BUDGET"
+        return gateway_status
+
+    async def _sync_record(project_id: str, detail: dict) -> None:
+        props = detail.get("properties") or []
+        recs = app.state.records.list_by_project(project_id)
+        if not recs:
+            return
+        fields = {
+            "status": detail["run"]["status"],
+            "run": detail["run"],
+            "summary": detail["summary"],
+            "properties": props,
+            "questions": detail.get("questions") or [],
+            "cap_watch": detail.get("cap_watch"),
+            "billing_stop": detail["run"]["status"] == "OUT_OF_BUDGET",
+        }
+        app.state.records.update(recs[0]["record_id"], **fields)
+
     async def _detail(project_id: str) -> dict:
+        st = app.state.watcher.state(project_id)
+        if st and st.get("state") == "watching":
+            await app.state.watcher.check_once(st)
         project = await gateway.get_project(project_id)
         tasks = await gateway.list_tasks(project_id)
         latest = tasks[0] if tasks else None
-        tstatus = latest["status"] if latest else None
+        tstatus = _presented_status(project_id, latest["status"] if latest else None)
         props = [verdicts.property_view(p, tstatus) for p in await gateway.properties(project_id)]
         try:
             qs = await gateway.questions(project_id)
@@ -199,11 +243,14 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
                             "why": p.get("why"), "source": p.get("source"), "artifacts": p.get("artifacts") or []}
                            for p in props if p["kind"] == "refuted"]
         artifacts = sorted({a for p in props for a in (p.get("artifacts") or [])})
-        return {"project": project, "tasks": tasks, "latest_task": latest, "run": verdicts.task_view(tstatus),
-                "properties": props, "summary": verdicts.summarize(props, tstatus),
-                "counterexamples": counterexamples, "artifacts": artifacts,
-                "questions": [q for q in qs if q.get("state") == "PENDING"],
-                "all_questions": qs, "cap_watch": app.state.watcher.state(project_id)}
+        detail = {"project": project, "tasks": tasks, "latest_task": latest, "run": verdicts.task_view(tstatus),
+                  "properties": props, "summary": verdicts.summarize(props, tstatus),
+                  "counterexamples": counterexamples, "artifacts": artifacts,
+                  "questions": [q for q in qs if q.get("state") == "PENDING"],
+                  "all_questions": qs, "cap_watch": app.state.watcher.state(project_id),
+                  "billing_stop": tstatus == "OUT_OF_BUDGET"}
+        await _sync_record(project_id, detail)
+        return detail
 
     @app.get("/api/projects/{project_id}")
     async def project_detail(project_id: str):
@@ -255,6 +302,17 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
     @app.get("/api/runs/watchers")
     async def watchers():
         return {"watchers": app.state.watcher.all(), "audit": app.state.runs}
+
+    @app.get("/api/runs/records")
+    async def list_records():
+        return {"records": app.state.records.list()}
+
+    @app.get("/api/runs/records/{record_id}")
+    async def get_record(record_id: str):
+        rec = app.state.records.get(record_id)
+        if rec is None:
+            raise HTTPException(404, "record not found")
+        return rec
 
     # ---- bundles (local only, nothing leaves the box)
     @app.post("/api/codegen")
@@ -365,9 +423,26 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
             watch = app.state.watcher.start(res["project_id"], res.get("task_id"), req.cap_credits,
                                             int(bal["small_credits"]), int(bal["small_credits_per_credit"]),
                                             req.cancel_at_cap)
-        app.state.runs.append({"t": time.time(), "action": "submit", "project_id": res["project_id"],
-                               "cap_credits": req.cap_credits, "cancel_at_cap": req.cancel_at_cap})
-        return {**res, "cap_watch": watch}
+        audit = {"t": time.time(), "action": "submit", "project_id": res["project_id"],
+                 "cap_credits": req.cap_credits, "cancel_at_cap": req.cancel_at_cap}
+        app.state.runs.append(audit)
+        rec = app.state.records.create({
+            "action": "submit",
+            "project_id": res["project_id"],
+            "task_id": res.get("task_id"),
+            "bundle_id": req.bundle_id,
+            "name": req.name,
+            "prompt": payload["prompt"],
+            "scope": req.scope,
+            "bundle_hash": payload["bundle_hash"],
+            "cap_credits": req.cap_credits,
+            "cancel_at_cap": req.cancel_at_cap,
+            "questions_enabled": req.questions,
+            "status": "IN_PROGRESS",
+            "billing_stop": False,
+            "intent": payload,
+        })
+        return {**res, "cap_watch": watch, "record_id": rec["record_id"]}
 
     def _continue_payload(req: ContinuePayload) -> dict:
         return {"project_id": req.project_id, "prompt": req.prompt.strip(), "cap_credits": float(req.cap_credits),
@@ -408,7 +483,20 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
                                             req.cancel_at_cap)
         app.state.runs.append({"t": time.time(), "action": "continue", "project_id": req.project_id,
                                "cap_credits": req.cap_credits, "cancel_at_cap": req.cancel_at_cap})
-        return {**res, "cap_watch": watch}
+        rec = app.state.records.create({
+            "action": "continue",
+            "project_id": req.project_id,
+            "task_id": res.get("task_id"),
+            "name": payload.get("prompt", "")[:80],
+            "prompt": payload["prompt"],
+            "cap_credits": req.cap_credits,
+            "cancel_at_cap": req.cancel_at_cap,
+            "questions_enabled": req.questions,
+            "status": "IN_PROGRESS",
+            "billing_stop": False,
+            "intent": payload,
+        })
+        return {**res, "cap_watch": watch, "record_id": rec["record_id"]}
 
     @app.post("/api/projects/{project_id}/questions/{question_id}/answer")
     async def answer(project_id: str, question_id: str, body: AnswerRequest):

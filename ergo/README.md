@@ -16,7 +16,8 @@ Vite UI  →  FastAPI (:8000)  →  aristotlelib / clawd-aristotle
 
 ## Rails (this slice)
 
-- **Mock by default.** `ARISTOTLE_MODE` is `mock` unless set to `live`. Live Aristotle submit is **not** implemented here and is refused rather than sent.
+- **Own backend only.** Generator, Verifier and FixLoop call this repo's FastAPI app (`ARISTOTLE_BACKEND_URL`, default `http://127.0.0.1:8000`). Go never talks to Aristotle, aristotlelib, or Anthropic itself.
+- **Mock by default.** `ARISTOTLE_MODE` is `mock` unless set to `live`. The FastAPI app is also mock by default. Live submit still has to pass the Go gates and the backend's prepare/confirm + cap.
 - **Credit cap.** Default 300 credits, hard max 5000 (`ARISTOTLE_DEFAULT_CAP_CREDITS` / `ARISTOTLE_MAX_CAP_CREDITS`). A cap above the max, or spend that would exceed the approved cap, is refused.
 - **Per-project OK.** `project_gate` issues a one-time token bound to the exact intent (action, project, cap, prompt, bundle hash). `verifier` will not treat a submit as authorized without a valid unused token. The token is burned on first use, match or not. Tokens expire after 10 minutes.
 - **No keys in code.** `ARISTOTLE_API_KEY` and `ANTHROPIC_API_KEY` are read from the environment only, as a boolean “configured?” flag. Values are never stored on the config struct, logged, or returned.
@@ -43,7 +44,7 @@ Environment (same names as the Python app, plus the two key names which are neve
 | `ARISTOTLE_API_KEY` | unset | Presence only; aristotlelib would read it in a later slice. |
 | `ANTHROPIC_API_KEY` | unset | Presence only; used by `clawd-aristotle gen llm`. |
 
-Generator / FixLoop stubs can describe a `clawd-aristotle …` command with `ARISTOTLE_MODE=mock`. They do not invoke billed `verify` / `fix` in this slice.
+Generator calls `POST /api/codegen`. Verifier, after the Go token and cap check, calls `POST /api/runs/submit/prepare` then `POST /api/runs/submit`. FixLoop calls `GET /api/projects/{id}/fix-prompt` (propose only). Questions are returned verbatim and never answered by Ergo.
 
 ## Tests
 

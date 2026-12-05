@@ -1,0 +1,108 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Aristotle FastAPI backend on Lambda + HTTP API (mock mode by default).
+  Run records live in an on-demand DynamoDB table. This template does not
+  embed API key values. Account 468325016687, region us-east-1.
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Timeout: 60
+    MemorySize: 512
+    Architectures:
+      - x86_64
+
+Parameters:
+  AristotleMode:
+    Type: String
+    Default: mock
+    AllowedValues: [mock, live]
+    Description: Mock is the default. Live still requires the API prepare/confirm gate and a cap.
+  DefaultCapCredits:
+    Type: Number
+    Default: 300
+  MaxCapCredits:
+    Type: Number
+    Default: 5000
+  CorsOrigins:
+    Type: String
+    Default: "http://localhost:5173,http://127.0.0.1:5173"
+    Description: Comma-separated browser origins. Add the CloudFront URL after the CDK stack is deployed.
+
+Resources:
+  RunsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-runs"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: record_id
+          AttributeType: S
+        - AttributeName: project_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: record_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: project_id-index
+          KeySchema:
+            - AttributeName: project_id
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowHeaders: ["content-type"]
+        AllowMethods: ["GET", "POST", "PUT", "OPTIONS"]
+      # Browser origin is tightened via ARISTOTLE_APP_CORS_ORIGINS on the app
+      # (FastAPI CORSMiddleware). The API Gateway CORS config here covers preflight.
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: python3.13
+    Properties:
+      Handler: aristotle_api.lambda_handler.handler
+      CodeUri: ../..
+      Description: Aristotle FastAPI (Mangum). Mock by default; no keys in the template.
+      Environment:
+        Variables:
+          ARISTOTLE_MODE: !Ref AristotleMode
+          ARISTOTLE_DEFAULT_CAP_CREDITS: !Ref DefaultCapCredits
+          ARISTOTLE_MAX_CAP_CREDITS: !Ref MaxCapCredits
+          ARISTOTLE_RUNS_TABLE: !Ref RunsTable
+          ARISTOTLE_APP_DATA_DIR: /tmp
+          ARISTOTLE_APP_CORS_ORIGINS: !Ref CorsOrigins
+          # ARISTOTLE_API_KEY is intentionally omitted. For live mode, attach the
+          # Secrets Manager secret created by the CDK stack (see DEPLOY.md).
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref RunsTable
+      Events:
+        Proxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /
+            Method: ANY
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API base URL for the FastAPI app (Ergo ARISTOTLE_BACKEND_URL)
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  RunsTableName:
+    Description: DynamoDB table for persisted run records
+    Value: !Ref RunsTable
+  ApiFunctionName:
+    Value: !Ref ApiFunction

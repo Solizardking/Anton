@@ -8,6 +8,7 @@ func TestFromEnvDefaultsToMockAndStandardCaps(t *testing.T) {
 	t.Setenv(EnvMaxCap, "")
 	t.Setenv(EnvAristotleKey, "")
 	t.Setenv(EnvAnthropicKey, "")
+	t.Setenv(EnvBackendURL, "")
 
 	c, err := FromEnv()
 	if err != nil {
@@ -21,6 +22,9 @@ func TestFromEnvDefaultsToMockAndStandardCaps(t *testing.T) {
 	}
 	if c.AristotleKeyConfigured || c.AnthropicKeyConfigured {
 		t.Fatal("empty key env must not report configured")
+	}
+	if c.BackendURL != DefaultBackendURL {
+		t.Fatalf("backend url: got %q, want %q", c.BackendURL, DefaultBackendURL)
 	}
 }
 

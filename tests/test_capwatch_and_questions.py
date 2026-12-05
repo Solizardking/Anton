@@ -26,7 +26,11 @@ def test_cancel_at_cap_default_on(client, clock):
     clock.advance(2)  # 6 credits >= 5
     assert _check(client, pid) is True
     assert st["state"] == "canceled_at_cap"
-    assert client.get(f"/api/projects/{pid}").json()["run"]["status"] == "CANCELED"
+    d = client.get(f"/api/projects/{pid}").json()
+    # Presented as a billing stop, not a verification verdict. The gateway task was canceled.
+    assert d["run"]["status"] == "OUT_OF_BUDGET"
+    assert d["run"]["has_verdict"] is False and d["run"]["label"] == "no verdict / partial"
+    assert d["billing_stop"] is True
     assert client.gw.calls["cancel"] == 1
 
 

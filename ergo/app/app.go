@@ -7,6 +7,7 @@ import (
 	"ergo.services/ergo/gen"
 
 	"github.com/Solizardking/aristotle-agent/ergo/actors"
+	"github.com/Solizardking/aristotle-agent/ergo/backend"
 	"github.com/Solizardking/aristotle-agent/ergo/config"
 	"github.com/Solizardking/aristotle-agent/ergo/credit"
 	"github.com/Solizardking/aristotle-agent/ergo/project"
@@ -61,6 +62,7 @@ func (s *Supervisor) Init(args ...any) (act.SupervisorSpec, error) {
 	}
 	creditGate := credit.New(cfg)
 	projectGate := project.New(cfg)
+	api := backend.New(cfg.BackendURL)
 	return act.SupervisorSpec{
 		Type: act.SupervisorTypeOneForOne,
 		Restart: act.SupervisorRestart{
@@ -71,9 +73,9 @@ func (s *Supervisor) Init(args ...any) (act.SupervisorSpec, error) {
 		Children: []act.SupervisorChildSpec{
 			{Name: actors.NameCreditGate, Factory: actors.FactoryCreditGate(creditGate)},
 			{Name: actors.NameProjectGate, Factory: actors.FactoryProjectGate(projectGate)},
-			{Name: actors.NameGenerator, Factory: actors.FactoryGenerator()},
-			{Name: actors.NameVerifier, Factory: actors.FactoryVerifier(cfg)},
-			{Name: actors.NameFixLoop, Factory: actors.FactoryFixLoop()},
+			{Name: actors.NameGenerator, Factory: actors.FactoryGenerator(api)},
+			{Name: actors.NameVerifier, Factory: actors.FactoryVerifier(cfg, api)},
+			{Name: actors.NameFixLoop, Factory: actors.FactoryFixLoop(api)},
 			{Name: actors.NameReporter, Factory: actors.FactoryReporter()},
 		},
 	}, nil

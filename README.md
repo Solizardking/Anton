@@ -24,6 +24,9 @@ plainly, and so should anything published about it.
 | `hw/` | `risk_gate.sv` RTL + SPEC + `aristotle.f`; `hw/demo_bug/aristotle.f` builds the seeded `DEMO_CAP_BUG` variant (expect R-2 refuted). Kept at `hw/` because `clawd-aristotle hw` reads it from there. |
 | `tests/` | Package tests + backend safety tests (all against a mocked Aristotle). |
 | `ergo/` | Ergo Framework supervisor that sits **beside** the FastAPI app (does not replace it). CreditGate + ProjectGate are enforced here; see `ergo/README.md`. |
+| `infra/sam/` | AWS SAM template: FastAPI on Lambda (Mangum) + HTTP API + DynamoDB run-record table. |
+| `infra/cdk/` | AWS CDK app: private S3 + CloudFront (OAC) for the Vite UI, Ergo on Fargate, Secrets Manager name-only placeholders. |
+| `DEPLOY.md` | Ordered commands to deploy to account `468325016687` (`clawd`, `us-east-1`). Validate-only in this repo; do not deploy from a box without credentials. |
 
 ## Web app: backend + frontend
 
@@ -41,6 +44,8 @@ docker compose up --build   # single container on http://127.0.0.1:8000 (UI + AP
 **`make dev` runs in mock mode by default**: an in-memory Aristotle with sample projects (a completed run
 with a refutation, an OUT_OF_BUDGET run, a running task with a pending question). Nothing reaches Harmonic
 and no credits move. Set `ARISTOTLE_MODE=live` to use the real service.
+
+AWS deploy (mock by default) is documented in `DEPLOY.md`. Deploy only from the operator Mac with `--profile clawd`. Do not deploy from CI or a box that has no credentials.
 
 ### Environment
 
@@ -74,6 +79,7 @@ and no credits move. Set `ARISTOTLE_MODE=live` to use the real service.
 | `POST /runs/submit/prepare` → `POST /runs/submit` | Billed. Prepare returns the confirm summary + one-time token; submit needs that token. |
 | `POST /runs/continue/prepare` → `POST /runs/continue` | Billed follow-up task on an existing project, same gate. |
 | `GET /runs/watchers` | Cap watchers and an audit list of billed actions taken through this server. |
+| `GET /runs/records`, `GET /runs/records/{id}` | Persisted run records (SQLite locally; DynamoDB when `ARISTOTLE_RUNS_TABLE` is set). |
 
 ### Safety model (enforced server-side, covered by `tests/`)
 

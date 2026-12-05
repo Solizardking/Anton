@@ -18,9 +18,10 @@ log = logging.getLogger("aristotle_api.capwatch")
 
 
 class CapWatcher:
-    def __init__(self, gateway, poll_seconds: float = 15.0) -> None:
+    def __init__(self, gateway, poll_seconds: float = 15.0, on_update=None) -> None:
         self.gw = gateway
         self.poll = poll_seconds
+        self.on_update = on_update
         self.runs: dict[str, dict] = {}
         self._tasks: dict[str, asyncio.Task] = {}
 
@@ -58,6 +59,7 @@ class CapWatcher:
             st["spent_credits"] = spent
         except PaymentRequired:
             st["state"] = "halted_402"
+            await self._notify(st)
             return True
         except Exception as e:  # noqa: BLE001
             st["events"].append({"t": time.time(), "msg": f"balance unreadable: {type(e).__name__}"})
@@ -67,6 +69,7 @@ class CapWatcher:
             return False
         if status in TERMINAL:
             st["state"] = f"finished:{status}"
+            await self._notify(st)
             return True
         if st["cancel_at_cap"] and spent >= st["cap_credits"]:
             await self._cancel(st, f"spent {spent:.2f} >= cap {st['cap_credits']}")
@@ -82,6 +85,7 @@ class CapWatcher:
             why += f"; cancel failed: {type(e).__name__}"
         st["events"].append({"t": time.time(), "msg": why})
         log.warning("cap watcher %s: %s", st["project_id"], why)
+        await self._notify(st)
 
     async def _loop(self, st: dict) -> None:
         try:
@@ -97,3 +101,10 @@ class CapWatcher:
         for t in self._tasks.values():
             t.cancel()
         self._tasks.clear()
+
+    async def _notify(self, st: dict) -> None:
+        if not self.on_update:
+            return
+        res = self.on_update(st)
+        if asyncio.iscoroutine(res):
+            await res
