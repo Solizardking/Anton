@@ -27,6 +27,16 @@ def test_protected_route_401_tampered_token(raw_client, auth_token):
     assert r.status_code == 401
 
 
+def test_stream_route_401_without_token(raw_client):
+    # The live-status stream is an ordinary protected /api route: the
+    # frontend's fetch-based SSE client sends the same Bearer header as
+    # every other call, and there is no token-in-URL back door.
+    r = raw_client.get("/api/projects/some-project/stream")
+    assert r.status_code == 401
+    r = raw_client.get("/api/projects/some-project/stream?token=not-a-jwt")
+    assert r.status_code == 401
+
+
 def test_mock_run_ok_with_test_signed_token(client):
     r = client.get("/api/projects")
     assert r.status_code == 200, r.text
