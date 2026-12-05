@@ -1,0 +1,43 @@
+# Aristotle agent on Fly: one app, one smallest machine, FastAPI + built UI + Ergo.
+# Mock mode. No Aristotle or LLM secrets are set. Dynamic env id is public.
+app = "aristotle-agent"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile.fly"
+
+[env]
+  ARISTOTLE_MODE = "mock"
+  ARISTOTLE_DEFAULT_CAP_CREDITS = "300"
+  ARISTOTLE_MAX_CAP_CREDITS = "5000"
+  ARISTOTLE_APP_DATA_DIR = "/data"
+  ARISTOTLE_APP_STATIC_DIR = "/app/static"
+  ARISTOTLE_APP_HOST = "0.0.0.0"
+  ARISTOTLE_APP_PORT = "8000"
+  ARISTOTLE_APP_CORS_ORIGINS = "https://aristotle.clawdcompute.us,https://aristotle-agent.fly.dev"
+  ARISTOTLE_BACKEND_URL = "http://127.0.0.1:8000"
+  ERGO_HEALTH_ADDR = "127.0.0.1:8081"
+  DYNAMIC_ENVIRONMENT_ID = "70790161-7909-43dc-9d2b-47c67956d943"
+
+[mounts]
+  source = "aristotle_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    grace_period = "30s"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

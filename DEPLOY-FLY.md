@@ -1,0 +1,50 @@
+# Deploying to Fly.io (+ Cloudflare)
+
+One Fly app, one machine, one container: FastAPI serves the built UI (same origin, SPA fallback) and the Ergo node
+runs beside it. Ergo calls FastAPI over loopback (`ARISTOTLE_BACKEND_URL=http://127.0.0.1:8000`) with a shared
+`ARISTOTLE_SERVICE_SECRET`. Mock mode, caps 300/5000. The AWS path in `DEPLOY.md` is blocked by Lambda `AccessDenied`
+on the current account; this is the working alternative.
+
+| Piece | Where |
+|---|---|
+| Image | `Dockerfile.fly` (node build -> Go static Ergo binary -> python slim) |
+| Process supervisor | `deploy/fly-entrypoint.sh` (exits if either process exits, so Fly restarts) |
+| Config | `fly.toml` (shared-cpu-1x, 256 MB, auto-stop, min 0, 1 GB volume at `/data`) |
+| Run records | SQLite at `/data/runs.sqlite` (do not set `ARISTOTLE_RUNS_TABLE`) |
+| Ergo health | `127.0.0.1:8081/healthz` (read-only; checks `/api/health` and an authenticated `/api/runs/watchers`) |
+
+## First deploy
+
+```bash
+fly apps create aristotle-agent
+fly secrets set --stage ARISTOTLE_SERVICE_SECRET="$(openssl rand -hex 32)"
+fly deploy --ha=false          # --ha=false keeps one machine / one volume
+```
+
+Do not set real `ARISTOTLE_API_KEY` or LLM keys until you are leaving mock mode.
+
+## Custom domain behind Cloudflare
+
+```bash
+fly certs add aristotle.clawdcompute.us
+```
+
+Create `CNAME aristotle -> aristotle-agent.fly.dev` in the Cloudflare zone, SSL mode `Full`.
+Fly can only validate the cert while the record is **DNS-only (grey cloud)**: create it grey, wait for
+`fly certs check aristotle.clawdcompute.us` to say Issued, then switch it to proxied (orange cloud). With a proxied
+record and no cert Cloudflare returns 525. Cloudflare `Full` (non-strict) does not validate the origin cert chain, so a
+later Fly renewal that cannot complete behind the proxy will not break the site; to make renewals clean, add the
+`_acme-challenge` CNAME that `fly certs setup aristotle.clawdcompute.us` prints.
+
+## Checks
+
+```bash
+curl -s https://aristotle.clawdcompute.us/api/health                      # 200, mode=mock
+curl -s -o /dev/null -w '%{http_code}\n' https://aristotle.clawdcompute.us/api/runs/watchers   # 401 without a token
+fly ssh console -C "python -c \"import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8081/healthz').read().decode())\""
+```
+
+## Dynamic
+
+Add the custom URL (`https://aristotle.clawdcompute.us`, and `https://aristotle-agent.fly.dev` if you use it) to the
+Dynamic dashboard under Security -> Allowed Origins, with Email OTP and Embedded Wallets enabled. Otherwise sign-in fails.
