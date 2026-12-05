@@ -23,6 +23,7 @@ plainly, and so should anything published about it.
 | `examples/risk_vault/` | The generated risk_vault crate (identical to `codegen.write_template` defaults) with SPEC, prompt, manifest, wiring notes. |
 | `hw/` | `risk_gate.sv` RTL + SPEC + `aristotle.f`; `hw/demo_bug/aristotle.f` builds the seeded `DEMO_CAP_BUG` variant (expect R-2 refuted). Kept at `hw/` because `clawd-aristotle hw` reads it from there. |
 | `tests/` | Package tests + backend safety tests (all against a mocked Aristotle). |
+| `ergo/` | Ergo Framework supervisor that sits **beside** the FastAPI app (does not replace it). CreditGate + ProjectGate are enforced here; see `ergo/README.md`. |
 
 ## Web app: backend + frontend
 
