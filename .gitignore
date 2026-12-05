@@ -12,3 +12,7 @@ hw/demo_bug/SPEC.md
 .env
 *.egg-info/
 *.tsbuildinfo
+
+# Go / Ergo build output (do not ignore ergo/cmd/aristotle-ergo/)
+/ergo/aristotle-ergo
+/ergo/bin/

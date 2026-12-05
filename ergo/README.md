@@ -1,0 +1,54 @@
+# Ergo supervisor (beside FastAPI)
+
+This directory is an [Ergo Framework](https://ergo.services/) (`ergo.services/ergo`, v3.3.0 / `v1.999.330`) node that runs **next to** the existing FastAPI backend and Vite UI. It does not replace them, does not change their routes, and does not speak HTTP to the browser. The Python package (`aristotle_solana`, `aristotle_api`, `clawd-aristotle`) stays the worker and the web app.
+
+```
+Vite UI  →  FastAPI (:8000)  →  aristotlelib / clawd-aristotle
+                 ↕ (same rails, later)
+         Ergo supervisor node (this package)
+            ├── credit_gate     (enforced)
+            ├── project_gate    (enforced)
+            ├── generator       (stub)
+            ├── verifier        (stub; submit only after a token + cap check)
+            ├── fix_loop        (stub; propose-only)
+            └── reporter        (exact verdicts; OUT_OF_BUDGET is not a verdict)
+```
+
+## Rails (this slice)
+
+- **Mock by default.** `ARISTOTLE_MODE` is `mock` unless set to `live`. Live Aristotle submit is **not** implemented here and is refused rather than sent.
+- **Credit cap.** Default 300 credits, hard max 5000 (`ARISTOTLE_DEFAULT_CAP_CREDITS` / `ARISTOTLE_MAX_CAP_CREDITS`). A cap above the max, or spend that would exceed the approved cap, is refused.
+- **Per-project OK.** `project_gate` issues a one-time token bound to the exact intent (action, project, cap, prompt, bundle hash). `verifier` will not treat a submit as authorized without a valid unused token. The token is burned on first use, match or not. Tokens expire after 10 minutes.
+- **No keys in code.** `ARISTOTLE_API_KEY` and `ANTHROPIC_API_KEY` are read from the environment only, as a boolean “configured?” flag. Values are never stored on the config struct, logged, or returned.
+- **No mainnet.** This node does not deploy, sign, or talk to a chain.
+- **Verdicts.** Property statuses pass through unchanged. Only `PROVED` is a pass. A task status of `OUT_OF_BUDGET` (or `COMPLETE_WITH_ERRORS`) is a billing/partial stop, not a verification verdict.
+
+## Run
+
+```bash
+cd ergo
+go test ./...
+go run ./cmd/aristotle-ergo
+```
+
+The node starts as `aristotle-ergo@localhost` with the network disabled. Stop it with Ctrl-C. The FastAPI app is unchanged: `make dev` still serves the UI at `:5173` and the API at `:8000`.
+
+Environment (same names as the Python app, plus the two key names which are never printed):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ARISTOTLE_MODE` | `mock` | `mock` or `live` (live submit is refused in this slice). |
+| `ARISTOTLE_DEFAULT_CAP_CREDITS` | `300` | Cap used when a request does not name one. |
+| `ARISTOTLE_MAX_CAP_CREDITS` | `5000` | Hard ceiling; anything above is refused. |
+| `ARISTOTLE_API_KEY` | unset | Presence only; aristotlelib would read it in a later slice. |
+| `ANTHROPIC_API_KEY` | unset | Presence only; used by `clawd-aristotle gen llm`. |
+
+Generator / FixLoop stubs can describe a `clawd-aristotle …` command with `ARISTOTLE_MODE=mock`. They do not invoke billed `verify` / `fix` in this slice.
+
+## Tests
+
+```bash
+cd ergo && go test ./...
+# from the repo root, the existing Python suite is unchanged:
+python -m pytest -q
+```
