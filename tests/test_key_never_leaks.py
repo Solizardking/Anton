@@ -4,7 +4,7 @@ import types
 
 from fastapi.testclient import TestClient
 
-from conftest import make_vault, submit_payload
+from conftest import make_vault, sign_test_token, submit_payload
 
 SECRET = "arstl_TESTONLY_" + "Zq9" * 10
 
@@ -63,6 +63,7 @@ def test_upstream_error_text_is_redacted(monkeypatch, settings):
 
     gw.balance = bad
     with TestClient(create_app(settings, gw)) as c:
+        c.headers["Authorization"] = f"Bearer {sign_test_token()}"
         r = c.get("/api/balance")
     assert r.status_code == 401 and SECRET not in r.text and "[REDACTED]" in r.text
 

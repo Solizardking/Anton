@@ -1,14 +1,39 @@
 import { useEffect, useState } from "react";
 import { Link, Route, Routes } from "react-router-dom";
+import { useInitStatus, useUser } from "@dynamic-labs-sdk/react-hooks";
 import { api, type Health } from "./api";
+import { Login, SessionBar } from "./auth";
 import Dashboard from "./pages/Dashboard";
 import ProjectPage from "./pages/ProjectPage";
 import NewRun from "./pages/NewRun";
 
 export default function App() {
+  const { data: initStatus } = useInitStatus();
+  const { data: user } = useUser();
   const [health, setHealth] = useState<Health | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { api.health().then(setHealth).catch((e) => setErr(String(e.message ?? e))); }, []);
+
+  if (initStatus !== "finished") {
+    return <div className="app"><p className="muted">Loading…</p></div>;
+  }
+  if (!user) {
+    return (
+      <div className="app">
+        <header>
+          <span className="brand">Aristotle agent</span>
+          {health && (
+            <span className={`mode mode-${health.mode}`}>
+              {health.mode === "mock" ? "MOCK MODE — no Aristotle calls" : "LIVE — real Aristotle"}
+            </span>
+          )}
+        </header>
+        {err && <div className="banner err">Backend unreachable: {err}</div>}
+        <main><Login /></main>
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <header>
@@ -19,6 +44,7 @@ export default function App() {
             {health.mode === "mock" ? "MOCK MODE — no Aristotle calls" : "LIVE — real Aristotle"}
           </span>
         )}
+        <SessionBar />
       </header>
       {err && <div className="banner err">Backend unreachable: {err}</div>}
       {health?.halted && <div className="banner err">Aristotle returned 402. Billed actions are halted until the server restarts. No purchase was attempted.</div>}

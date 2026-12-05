@@ -57,10 +57,13 @@ Resources:
     Properties:
       CorsConfiguration:
         AllowOrigins: ["*"]
-        AllowHeaders: ["content-type"]
+        AllowHeaders: ["content-type", "authorization"]
         AllowMethods: ["GET", "POST", "PUT", "OPTIONS"]
       # Browser origin is tightened via ARISTOTLE_APP_CORS_ORIGINS on the app
       # (FastAPI CORSMiddleware). The API Gateway CORS config here covers preflight.
+      # No API Gateway JWT authorizer: Dynamic's issuer (`app.dynamicauth.com/<env>`)
+      # is not an OIDC discovery URL, and the JWKS lives at
+      # /api/v0/sdk/<env>/.well-known/jwks. FastAPI verifies RS256 JWTs itself.
 
   ApiFunction:
     Type: AWS::Serverless::Function
@@ -78,8 +81,14 @@ Resources:
           ARISTOTLE_RUNS_TABLE: !Ref RunsTable
           ARISTOTLE_APP_DATA_DIR: /tmp
           ARISTOTLE_APP_CORS_ORIGINS: !Ref CorsOrigins
-          # ARISTOTLE_API_KEY is intentionally omitted. For live mode, attach the
-          # Secrets Manager secret created by the CDK stack (see DEPLOY.md).
+          DYNAMIC_ENVIRONMENT_ID: "70790161-7909-43dc-9d2b-47c67956d943"
+          DYNAMIC_ISSUER: "app.dynamicauth.com/70790161-7909-43dc-9d2b-47c67956d943"
+          DYNAMIC_AUDIENCE: "70790161-7909-43dc-9d2b-47c67956d943"
+          DYNAMIC_JWKS_URL: "https://app.dynamicauth.com/api/v0/sdk/70790161-7909-43dc-9d2b-47c67956d943/.well-known/jwks"
+          # ARISTOTLE_API_KEY and ARISTOTLE_SERVICE_SECRET are intentionally omitted.
+          # After deploy, put values in the CDK Secrets Manager placeholders and
+          # attach them (see DEPLOY.md). Empty placeholders have no version, so
+          # they must not be injected at first deploy.
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref RunsTable

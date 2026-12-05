@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aristotle_api.main import create_app
+from conftest import sign_test_token
 from aristotle_solana.prover import ProverClient, ProverConfig, ProverError, lean_holes
 
 LEAN = """import Mathlib
@@ -48,6 +49,7 @@ def prover():
 def pclient(settings, gw, prover):
     app = create_app(settings, gw, prover)
     with TestClient(app) as c:
+        c.headers["Authorization"] = f"Bearer {sign_test_token()}"
         c.gw, c.prover, c.app_ = gw, prover, app
         yield c
 
@@ -125,6 +127,7 @@ def test_unreachable_prover_is_reported_and_aristotle_is_not_used_instead(pclien
 
 def test_no_prover_configured(settings, gw):
     with TestClient(create_app(settings, gw, ProverClient(ProverConfig()))) as c:
+        c.headers["Authorization"] = f"Bearer {sign_test_token()}"
         bid = lean_bundle(c)
         r = c.post(f"/api/bundles/{bid}/prover-first")
         assert r.status_code == 503 and "no prover configured" in r.text
@@ -134,6 +137,7 @@ def test_gate_can_be_turned_off_but_defaults_on(settings, gw, prover):
     assert settings.require_prover_first is True
     settings.require_prover_first = False
     with TestClient(create_app(settings, gw, prover)) as c:
+        c.headers["Authorization"] = f"Bearer {sign_test_token()}"
         bid = lean_bundle(c)
         assert c.post("/api/runs/submit/prepare", json=payload(bid)).status_code == 200
 

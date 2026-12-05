@@ -161,3 +161,21 @@ func TestClientReportsOutOfBudgetBillingStop(t *testing.T) {
 		t.Fatalf("verbatim property: %#v", d.Properties)
 	}
 }
+
+func TestClientSendsServiceSecret(t *testing.T) {
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := backend.New(srv.URL)
+	c.ServiceSecret = "test-service-secret-not-a-jwt"
+	if _, err := c.Health(); err != nil {
+		t.Fatal(err)
+	}
+	if gotAuth != "Bearer test-service-secret-not-a-jwt" {
+		t.Fatalf("Authorization: got %q", gotAuth)
+	}
+}
