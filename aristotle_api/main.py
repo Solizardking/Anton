@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from aristotle_solana import agent as sol_agent
 from aristotle_solana import codegen
+from aristotle_solana.prover import ProverClient, ProverError, lean_holes
 
 from . import __version__, redact, verdicts
 from .bundles import BundleError, BundleStore
@@ -103,7 +104,7 @@ class AnswerRequest(BaseModel):
 
 # ------------------------------------------------------------------------------------------ app
 
-def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
+def create_app(settings: Settings | None = None, gateway=None, prover=None) -> FastAPI:
     settings = settings or Settings.from_env()
     if gateway is None:
         gateway = LiveGateway() if settings.mode == "live" else MockGateway()
@@ -118,6 +119,7 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
                   docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
     app.state.settings = settings
     app.state.gw = gateway
+    app.state.prover = prover if prover is not None else ProverClient()
     app.state.bundles = BundleStore(settings.data_dir)
     app.state.confirm = ConfirmationStore(settings.confirm_ttl_seconds)
     def _on_watch_update(st: dict) -> None:
@@ -356,11 +358,72 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
     async def scan(bundle_id: str):
         return await asyncio.to_thread(app.state.bundles.rescan, bundle_id)
 
+    # ---- our own prover first (free: no Aristotle, no credits)
+    def _lean_holes_by_file(bid: str) -> dict[str, list[str]]:
+        out = {}
+        for rel in app.state.bundles.lean_files(bid):
+            holes = lean_holes(app.state.bundles.read_text(bid, rel) or "")
+            if holes:
+                out[rel] = holes
+        return out
+
+    @app.get("/api/prover")
+    async def prover_status():
+        return app.state.prover.describe()
+
+    @app.post("/api/bundles/{bundle_id}/prover-first")
+    async def prover_first(bundle_id: str):
+        """Run OUR prover on every Lean file with sorry. Verified proofs are written into the bundle; whatever it
+        cannot close is recorded as the only thing Aristotle may be asked about. Never contacts Harmonic."""
+        bundles = app.state.bundles
+        files = _lean_holes_by_file(bundle_id)
+        report_files, backend = [], app.state.prover.backend
+        for rel, holes_before in files.items():
+            src = bundles.read_text(bundle_id, rel) or ""
+            try:
+                res = await asyncio.to_thread(app.state.prover.prove, src, rel,
+                                              "mathlib" if re.search(r"^\s*import\s+Mathlib", src, re.M) else "core",
+                                              bundles.files_dir(bundle_id))
+            except ProverError as e:
+                raise HTTPException(e.status_code, redact.redact(str(e))) from None
+            proved = res.get("proved_source")
+            if proved and res.get("verified") and lean_holes(proved) != holes_before:
+                bundles.write_lean(bundle_id, rel, proved)   # only what lean-prover's verifier accepted
+            after = lean_holes(bundles.read_text(bundle_id, rel) or "")
+            report_files.append({"file": rel, "holes_before": holes_before, "remaining": after,
+                                 "closed": [h for h in holes_before if h not in after], "model": res.get("model"),
+                                 "verdict": res.get("verdict")})
+        bundles.rescan(bundle_id)
+        report = {"content_hash": bundles.content_hash(bundle_id), "tried_at": time.time(), "backend": backend,
+                  "files": report_files, "remaining": [{"file": f["file"], "lemma": h} for f in report_files for h in f["remaining"]],
+                  "closed": [{"file": f["file"], "lemma": h} for f in report_files for h in f["closed"]]}
+        bundles.set_prover_first(bundle_id, report)
+        return report
+
+    def _prover_gate(bid: str) -> dict | None:
+        """Lean bundles: Aristotle is only for what our prover failed on. Returns the current report (or None for
+        non-Lean bundles / when the gate is off)."""
+        if not settings.require_prover_first or app.state.bundles.kind(bid) != "lean":
+            return None
+        rep = app.state.bundles.prover_first(bid)
+        if not rep or rep.get("content_hash") != app.state.bundles.content_hash(bid):
+            raise HTTPException(409, "submit blocked: run our own prover first (POST /api/bundles/{id}/prover-first); "
+                                     "Aristotle is only used for lemmas it fails on, and the bundle changed since it last ran")
+        if not rep["remaining"]:
+            raise HTTPException(409, "submit blocked: nothing left for Aristotle; our prover closed every lemma that had a sorry")
+        return rep
+
     # ---- billed actions: prepare -> human confirm -> execute with one-time token
     def _final_prompt(bid: str, prompt: str | None, scope: str) -> str:
         base = (prompt or app.state.bundles.read_text(bid, "PROMPT.txt")
                 or codegen.default_prompt(app.state.bundles.meta(bid).get("name", "project"))).strip()
-        return f"{base}\n\n{SCOPES[scope]}"
+        text = f"{base}\n\n{SCOPES[scope]}"
+        rep = _prover_gate(bid)
+        if rep:
+            lemmas = "\n".join(f"- {r['lemma']} ({r['file']})" for r in rep["remaining"])
+            text += ("\n\nOur own prover already closed the other sorry holes and the verifier checked them. "
+                     "Prove ONLY these remaining lemmas and do not change any theorem statement:\n" + lemmas)
+        return text
 
     def _submit_payload(req: SubmitPayload) -> dict:
         return {"bundle_id": req.bundle_id, "bundle_hash": app.state.bundles.content_hash(req.bundle_id),
@@ -405,7 +468,9 @@ def create_app(settings: Settings | None = None, gateway=None) -> FastAPI:
             "balance_credits": credits,
             "balance_after_cap_credits": (credits - req.cap_credits) if credits is not None else None,
             "questions": req.questions, "prompt": payload["prompt"], "bundle_hash": payload["bundle_hash"],
-            "files": files, "file_count": len(files), "kind": app.state.bundles.kind(req.bundle_id)}}
+            "files": files, "file_count": len(files), "kind": app.state.bundles.kind(req.bundle_id),
+            "prover_first": (lambda r: {"backend": r["backend"], "closed": r["closed"], "remaining": r["remaining"]}
+                             if r else None)(_prover_gate(req.bundle_id))}}
 
     @app.post("/api/runs/submit")
     async def submit(req: SubmitRequest):

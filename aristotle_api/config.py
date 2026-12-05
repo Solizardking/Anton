@@ -33,6 +33,7 @@ class Settings:
     max_upload_files: int = 2000
     runs_table: str | None = None  # DynamoDB table name; sqlite under data_dir when unset
     aws_region: str | None = None
+    require_prover_first: bool = True  # Lean bundles must go through our own prover before Aristotle
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -49,6 +50,7 @@ class Settings:
             cap_poll_seconds=float(os.environ.get("ARISTOTLE_CAP_POLL_SECONDS", "15")),
             static_dir=Path(static).resolve() if static else None,
             runs_table=(os.environ.get("ARISTOTLE_RUNS_TABLE") or "").strip() or None,
+            require_prover_first=_bool("ARISTOTLE_REQUIRE_PROVER_FIRST", True),
             aws_region=(os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "").strip() or None,
         )
         if cors:
