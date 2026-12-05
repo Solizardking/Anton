@@ -117,6 +117,12 @@ func (c *Client) Health() (map[string]any, error) {
 	return out, c.get("/api/health", &out)
 }
 
+// AuthCheck makes one read-only authenticated call (no submit, no credits). It
+// proves the service credential is accepted by the backend.
+func (c *Client) AuthCheck() error {
+	return c.get("/api/runs/watchers", nil)
+}
+
 func (c *Client) Codegen(name string) (CodegenResult, error) {
 	if name == "" {
 		name = "risk_vault"

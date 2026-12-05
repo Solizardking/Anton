@@ -5,3 +5,7 @@ frontend/dist
 **/target
 .git
 .env
+.samvenv
+.aws-sam
+cdk.out
+infra/cdk/node_modules
