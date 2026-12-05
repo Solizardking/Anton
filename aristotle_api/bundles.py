@@ -93,6 +93,25 @@ class BundleStore:
         (self.files_dir(bid) / rel).write_text(text)
         self.rescan(bid)
 
+    def write_lean(self, bid: str, rel: str, text: str) -> None:
+        """Replace an existing .lean file of the bundle (used only to apply a verified proof from our own prover)."""
+        p = (self.files_dir(bid) / rel).resolve()
+        root = self.files_dir(bid).resolve()
+        if p.suffix != ".lean" or root not in p.parents or not p.is_file() or p.is_symlink():
+            raise BundleError("only existing .lean files of the bundle can be updated this way")
+        p.write_text(text)
+
+    def set_prover_first(self, bid: str, report: dict) -> None:
+        meta = self.meta(bid)
+        meta["prover_first"] = report
+        self._save_meta(bid, meta)
+
+    def prover_first(self, bid: str) -> dict | None:
+        return self.meta(bid).get("prover_first")
+
+    def lean_files(self, bid: str) -> list[str]:
+        return [f["path"] for f in self.file_list(bid) if f["path"].endswith(".lean")]
+
     def view(self, bid: str) -> dict:
         meta = self.meta(bid)
         manifest = None

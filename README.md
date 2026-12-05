@@ -47,6 +47,30 @@ and no credits move. Set `ARISTOTLE_MODE=live` to use the real service.
 
 AWS deploy (mock by default) is documented in `DEPLOY.md`. Deploy only from the operator Mac with `--profile clawd`. Do not deploy from CI or a box that has no credentials.
 
+## Our own prover first, Aristotle last
+
+For Lean bundles, Aristotle is only for the lemmas our own prover (lean-prover, DeepSeek-Prover-V2-7B on Fly behind
+`https://gateway.musebook.trade/prover`, or a local OpenAI-compatible model such as the Mac MLX server) fails on.
+
+1. `POST /api/bundles/{id}/prover-first` runs our prover on every Lean file that has `sorry`/`admit`. Only proofs that
+   lean-prover's own verifier accepted are written into the bundle. The response lists `closed` and `remaining` lemmas.
+   This never contacts Harmonic and spends no credits.
+2. `POST /api/runs/submit/prepare` for a Lean bundle is refused (409) until step 1 has run on the *current* bundle
+   contents, and refused again if nothing is left. The Aristotle prompt is narrowed to the remaining lemmas and says not
+   to change any statement; the confirm summary shows `prover_first.closed/remaining`.
+3. The existing human approval gate is unchanged: no Aristotle submission without the one-time confirmation token for the
+   exact payload (which now includes the lemma list). The key stays in `ARISTOTLE_API_KEY`, read only by aristotlelib.
+
+| Variable | Meaning |
+| --- | --- |
+| `LEAN_PROVER_URL` | Gateway base, e.g. `https://gateway.musebook.trade/prover`. |
+| `LEAN_PROVER_API_KEY` | Gateway bearer key (env only; never logged or returned; name overridable via `LEAN_PROVER_KEY_ENV`). |
+| `LEAN_PROVER_LOCAL_URL` | Alternative: local OpenAI-compatible model, e.g. `http://127.0.0.1:8080/v1`; runs the `lean-prover` CLI (`LEAN_PROVER_BIN`) on a throwaway copy of the bundle. Needs lean-prover with `--prompt-style` (Solizardking/lean-prover#2). |
+| `ARISTOTLE_REQUIRE_PROVER_FIRST` | Default `true`. `false` disables the gate. |
+
+The prover's cold start (scale-to-zero) can take about a minute; a 503 from the gateway is reported as-is and the run is
+never silently rerouted to Aristotle. Verdict wording is unchanged: "formally verified under documented assumptions".
+
 ### Environment
 
 | Variable | Default | Meaning |

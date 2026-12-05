@@ -15,9 +15,10 @@ _PATTERNS = [
 def redact(text: str) -> str:
     if not text:
         return text
-    key = os.environ.get("ARISTOTLE_API_KEY")
-    if key and len(key) >= 6:
-        text = text.replace(key, "[REDACTED]")
+    for name in ("ARISTOTLE_API_KEY", os.environ.get("LEAN_PROVER_KEY_ENV", "LEAN_PROVER_API_KEY")):
+        key = os.environ.get(name)
+        if key and len(key) >= 6:
+            text = text.replace(key, "[REDACTED]")
     text = _PATTERNS[0].sub(lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]", text)
     text = _PATTERNS[1].sub("[REDACTED]", text)
     return text
