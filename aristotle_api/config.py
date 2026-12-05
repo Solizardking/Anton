@@ -31,6 +31,8 @@ class Settings:
     static_dir: Path | None = None
     max_upload_bytes: int = 20 * 1024 * 1024
     max_upload_files: int = 2000
+    runs_table: str | None = None  # DynamoDB table name; sqlite under data_dir when unset
+    aws_region: str | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -46,6 +48,8 @@ class Settings:
             max_cap_credits=float(os.environ.get("ARISTOTLE_MAX_CAP_CREDITS", "5000")),
             cap_poll_seconds=float(os.environ.get("ARISTOTLE_CAP_POLL_SECONDS", "15")),
             static_dir=Path(static).resolve() if static else None,
+            runs_table=(os.environ.get("ARISTOTLE_RUNS_TABLE") or "").strip() or None,
+            aws_region=(os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "").strip() or None,
         )
         if cors:
             s.cors_origins = [o.strip() for o in cors.split(",") if o.strip()]

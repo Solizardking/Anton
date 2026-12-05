@@ -16,3 +16,11 @@ hw/demo_bug/SPEC.md
 # Go / Ergo build output (do not ignore ergo/cmd/aristotle-ergo/)
 /ergo/aristotle-ergo
 /ergo/bin/
+
+# AWS SAM / CDK
+.aws-sam/
+cdk.out/
+infra/cdk/cdk.out/
+infra/cdk/dist/
+infra/cdk/node_modules/
+infra/cdk/cdk.context.json

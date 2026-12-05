@@ -35,8 +35,8 @@ func run() error {
 		return err
 	}
 
-	fmt.Printf("aristotle-ergo node started (mode=%s default_cap=%d max_cap=%d). Sitting beside FastAPI; Ctrl-C to stop.\n",
-		cfg.Mode, cfg.DefaultCapCredits, cfg.MaxCapCredits)
+	fmt.Printf("aristotle-ergo node started (mode=%s default_cap=%d max_cap=%d backend=%s). Sitting beside FastAPI; Ctrl-C to stop.\n",
+		cfg.Mode, cfg.DefaultCapCredits, cfg.MaxCapCredits, cfg.BackendURL)
 
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)

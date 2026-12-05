@@ -20,6 +20,9 @@ const (
 	EnvMaxCap      = "ARISTOTLE_MAX_CAP_CREDITS"
 	EnvAristotleKey = "ARISTOTLE_API_KEY"
 	EnvAnthropicKey = "ANTHROPIC_API_KEY"
+	EnvBackendURL   = "ARISTOTLE_BACKEND_URL"
+
+	DefaultBackendURL = "http://127.0.0.1:8000"
 )
 
 type Mode string
@@ -37,6 +40,7 @@ type Config struct {
 	ConfirmTTL             time.Duration
 	AristotleKeyConfigured bool
 	AnthropicKeyConfigured bool
+	BackendURL             string
 }
 
 func Default() Config {
@@ -45,6 +49,7 @@ func Default() Config {
 		DefaultCapCredits: DefaultCapCredits,
 		MaxCapCredits:     MaxCapCredits,
 		ConfirmTTL:        DefaultConfirmTTL,
+		BackendURL:        DefaultBackendURL,
 	}
 }
 
@@ -72,6 +77,9 @@ func FromEnv() (Config, error) {
 
 	c.AristotleKeyConfigured = keyConfigured(EnvAristotleKey)
 	c.AnthropicKeyConfigured = keyConfigured(EnvAnthropicKey)
+	if u := strings.TrimRight(strings.TrimSpace(os.Getenv(EnvBackendURL)), "/"); u != "" {
+		c.BackendURL = u
+	}
 	return c, nil
 }
 
