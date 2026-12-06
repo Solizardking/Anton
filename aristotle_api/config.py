@@ -2,6 +2,10 @@
 
 The Aristotle API key is deliberately NOT a setting: aristotlelib reads ARISTOTLE_API_KEY (or its own
 credentials store) itself, inside the server process. Nothing here stores, returns or logs it.
+It is only relevant at all for the opt-in Harmonic fallback (ARISTOTLE_PROVER_ONLY=false AND
+ARISTOTLE_ALLOW_HARMONIC_FALLBACK=true); the default prover-only mode never touches Harmonic.
+LLM keys (GATEWAY_API_KEY / OPENROUTER_API_KEY) are likewise read from the environment at call
+time by aristotle_solana.llm, never stored here.
 """
 
 from __future__ import annotations
@@ -37,6 +41,9 @@ class Settings:
     runs_table: str | None = None  # DynamoDB table name; sqlite under data_dir when unset
     aws_region: str | None = None
     require_prover_first: bool = True  # Lean bundles must go through our own prover before Aristotle
+    prover_only: bool = True  # our prover is the ONLY prover: a live run it cannot verify fails closed
+    allow_harmonic_fallback: bool = False  # Harmonic/aristotlelib only when prover_only is off AND this is on
+    clef_model: str = "openrouter/cloudflare/clef"  # Clef System One model (gateway catalog id)
     # Dynamic auth (environment id is public, not a secret).
     dynamic_environment_id: str = DEFAULT_DYNAMIC_ENVIRONMENT_ID
     dynamic_issuer: str = f"app.dynamicauth.com/{DEFAULT_DYNAMIC_ENVIRONMENT_ID}"
@@ -63,6 +70,9 @@ class Settings:
             static_dir=Path(static).resolve() if static else None,
             runs_table=(os.environ.get("ARISTOTLE_RUNS_TABLE") or "").strip() or None,
             require_prover_first=_bool("ARISTOTLE_REQUIRE_PROVER_FIRST", True),
+            prover_only=_bool("ARISTOTLE_PROVER_ONLY", True),
+            allow_harmonic_fallback=_bool("ARISTOTLE_ALLOW_HARMONIC_FALLBACK", False),
+            clef_model=(os.environ.get("CLAWD_CLEF_MODEL") or "openrouter/cloudflare/clef").strip(),
             aws_region=(os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "").strip() or None,
             dynamic_environment_id=(os.environ.get("DYNAMIC_ENVIRONMENT_ID") or DEFAULT_DYNAMIC_ENVIRONMENT_ID).strip(),
             service_secret=(os.environ.get("ARISTOTLE_SERVICE_SECRET") or "").strip() or None,

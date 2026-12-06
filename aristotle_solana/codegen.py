@@ -4,7 +4,7 @@ Two generators:
   * template_risk_vault(...)  deterministic: emits a pure-Rust `core` crate for the
     trading agent's spend vault (caps, daily budget, circuit breaker, pause), plus
     a numbered requirements spec and an aristotle.toml for CI.
-  * llm_generate(...)        from an English description via the Claude API:
+  * llm_generate(...)        from an English description via our gateway / OpenRouter:
     emits lib.rs + requirements, then `cargo check` gates it before Aristotle.
 
 The core crate holds the state machine every instruction runs through. Keep it
@@ -374,26 +374,20 @@ LLM_SYSTEM = textwrap.dedent(
 
 
 def llm_generate(description: str, out: Path, model: str | None = None) -> Path:
-    key = os.environ.get("ANTHROPIC_API_KEY")
-    if not key:
-        raise SystemExit("ANTHROPIC_API_KEY is not set; use the template generator or set the key.")
+    # LLM transport: our gateway first (GATEWAY_API_KEY, or OPENROUTER_API_KEY
+    # as its key), OpenRouter direct as fallback. Anthropic is NOT used; see
+    # aristotle_solana.llm for provider selection and the model-id mapping.
+    from . import llm
+
     model = model or os.environ.get("CLAWD_CODEGEN_MODEL", "claude-opus-5-5")
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
-        method="POST",
-        headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-        data=json.dumps(
-            {
-                "model": model,
-                "max_tokens": 16000,
-                "system": LLM_SYSTEM,
-                "messages": [{"role": "user", "content": description}],
-            }
-        ).encode(),
-    )
-    with urllib.request.urlopen(req, timeout=300) as r:
-        msg = json.load(r)
-    text = "".join(c.get("text", "") for c in msg["content"] if c["type"] == "text")
+    try:
+        text = llm.chat_completion(
+            [{"role": "system", "content": LLM_SYSTEM}, {"role": "user", "content": description}],
+            model, max_tokens=16000)
+    except llm.NoKeyConfigured as e:
+        raise SystemExit(f"{e}; use the template generator or set a key.") from None
+    except llm.LLMError as e:
+        raise SystemExit(f"LLM codegen failed: {e}") from None
     data = json.loads(text[text.index("{") : text.rindex("}") + 1])
     name = re.sub(r"[^a-z0-9_]", "_", data["crate_name"].lower()) or "generated_core"
     out.mkdir(parents=True, exist_ok=True)

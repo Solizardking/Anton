@@ -81,7 +81,15 @@ class ProverClient:
         return "gateway" if self.cfg.gateway_url else ("local" if self.cfg.local_url else None)
 
     def describe(self) -> dict:
+        # Our own prover surfaces (URLs only — never keys). Env-driven, with the
+        # existing gateway as the default prove surface.
+        surfaces = {
+            "prove": os.environ.get("PROVE_CLAWD_URL", "https://prove.clawdcompute.us"),
+            "prover": os.environ.get("PROVER_CLAWD_URL", "https://prover.clawdcompute.us"),
+            "lean": os.environ.get("LEAN_CLAWD_URL", "https://lean.clawdcompute.us"),
+        }
         return {"backend": self.backend, "gateway_url": self.cfg.gateway_url, "local_url": self.cfg.local_url,
+                "model": DEFAULT_MODEL, "surfaces": surfaces,
                 "key_configured": bool(os.environ.get(self.cfg.key_env)) if self.cfg.gateway_url else None}
 
     # ---- gateway

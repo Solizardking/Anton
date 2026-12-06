@@ -145,6 +145,9 @@ def test_gate_can_be_turned_off_but_defaults_on(settings, gw, prover):
 def test_non_lean_bundles_are_unaffected(pclient):
     r = pclient.post("/api/codegen", json={"run_cargo": False})
     bid = r.json()["id"]
+    # prover-first does not gate non-Lean bundles; the spec-approval gate does
+    # apply (codegen bundles carry a SPEC.md), so approve it first.
+    assert pclient.post(f"/api/bundles/{bid}/spec/approve").status_code == 200
     assert pclient.post("/api/runs/submit/prepare", json=payload(bid)).status_code == 200
 
 

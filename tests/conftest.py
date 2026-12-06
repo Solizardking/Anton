@@ -140,7 +140,15 @@ def make_vault(client, **kw) -> dict:
     body = {"run_cargo": False, **kw}
     r = client.post("/api/codegen", json=body)
     assert r.status_code == 200, r.text
-    return r.json()
+    b = r.json()
+    # Son of Anton spec-approval gate: codegen bundles carry a SPEC.md, and
+    # submit prepare is blocked until it is approved. The standard fixture
+    # approves it; gate tests build/approve explicitly or edit the spec after.
+    if b.get("spec"):
+        ra = client.post(f"/api/bundles/{b['id']}/spec/approve")
+        assert ra.status_code == 200, ra.text
+        b = client.get(f"/api/bundles/{b['id']}").json()
+    return b
 
 
 def submit_payload(bundle_id: str, **kw) -> dict:

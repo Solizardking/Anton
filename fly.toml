@@ -1,5 +1,6 @@
 # Aristotle agent on Fly: one app, one smallest machine, FastAPI + built UI + Ergo.
-# Mock mode. No Aristotle or LLM secrets are set. Dynamic env id is public.
+# Mock mode, prover-only. Secrets (set with fly secrets, never here): GATEWAY_API_KEY,
+# OPENROUTER_API_KEY, LEAN_PROVER_API_KEY, ARISTOTLE_SERVICE_SECRET. Dynamic env id is public.
 app = "aristotle-agent"
 primary_region = "iad"
 
@@ -17,6 +18,12 @@ primary_region = "iad"
   ARISTOTLE_APP_CORS_ORIGINS = "https://aristotle.clawdcompute.us,https://aristotle-agent.fly.dev"
   ARISTOTLE_BACKEND_URL = "http://127.0.0.1:8000"
   ERGO_HEALTH_ADDR = "127.0.0.1:8081"
+  CLAWD_GATEWAY_URL = "https://gateway.clawdcompute.us"
+  CLAWD_CODEGEN_MODEL = "claude-opus-5-5"
+  CLAWD_CLEF_MODEL = "openrouter/cloudflare/clef"
+  LEAN_PROVER_URL = "https://prover.clawdcompute.us"
+  ARISTOTLE_REQUIRE_PROVER_FIRST = "true"
+  ARISTOTLE_PROVER_ONLY = "true"
   DYNAMIC_ENVIRONMENT_ID = "70790161-7909-43dc-9d2b-47c67956d943"
 
 [mounts]

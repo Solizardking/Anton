@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from aristotle_solana import codegen
 
-from . import secrets_scan
+from . import secrets_scan, spec as spec_mod
 
 KIND_BY_EXT = {".rs": "rust", ".c": "c", ".h": "c", ".sv": "verilog", ".v": "verilog", ".svh": "verilog", ".lean": "lean"}
 EXCLUDE_DIRS = {"target", ".git", "node_modules", "__pycache__"}
@@ -101,10 +101,55 @@ class BundleStore:
             raise BundleError("only existing .lean files of the bundle can be updated this way")
         p.write_text(text)
 
+    # ---- spec approval (Phase 1 gate)
+    def spec_properties(self, bid: str) -> list[str]:
+        return spec_mod.parse_spec_properties(self.read_text(bid, "SPEC.md"))
+
+    def spec_approval_status(self, bid: str) -> dict:
+        """Current approval state. An approval is current only when its
+        spec_hash matches the SPEC.md + property list on disk right now;
+        editing SPEC.md therefore invalidates it automatically."""
+        text = self.read_text(bid, "SPEC.md")
+        if text is None:
+            return {"spec_present": False, "spec_hash": None, "properties": [],
+                    "approved": False, "approval": None, "reason": "no SPEC.md in this bundle"}
+        props = spec_mod.parse_spec_properties(text)
+        current = spec_mod.spec_hash(text, props)
+        approval = self.meta(bid).get("spec_approval")
+        approved = bool(approval and approval.get("spec_hash") == current)
+        reason = ("approved and current" if approved else
+                  "SPEC.md changed since approval; approval is stale" if approval else
+                  "spec has not been approved")
+        return {"spec_present": True, "spec_hash": current, "properties": props,
+                "approved": approved, "approval": approval if approved else approval, "reason": reason}
+
+    def approve_spec(self, bid: str, approver: str) -> dict:
+        text = self.read_text(bid, "SPEC.md")
+        if text is None:
+            raise BundleError("bundle has no SPEC.md to approve", 404)
+        props = spec_mod.parse_spec_properties(text)
+        if not props:
+            raise BundleError("SPEC.md contains no parseable properties (see aristotle_api/spec.py "
+                              "for the accepted shapes); nothing to approve", 400)
+        approval = {"spec_hash": spec_mod.spec_hash(text, props), "approved_at": time.time(),
+                    "approver": approver or "operator", "properties": props}
+        meta = self.meta(bid)
+        meta["spec_approval"] = approval
+        self._save_meta(bid, meta)
+        return self.spec_approval_status(bid)
+
     def set_prover_first(self, bid: str, report: dict) -> None:
         meta = self.meta(bid)
         meta["prover_first"] = report
         self._save_meta(bid, meta)
+
+    def set_report(self, bid: str, report: dict) -> None:
+        meta = self.meta(bid)
+        meta["report"] = report
+        self._save_meta(bid, meta)
+
+    def report(self, bid: str) -> dict | None:
+        return self.meta(bid).get("report")
 
     def prover_first(self, bid: str) -> dict | None:
         return self.meta(bid).get("prover_first")
@@ -123,6 +168,7 @@ class BundleStore:
                 manifest = {"error": f"aristotle.toml does not parse: {e}"}
         return {**meta, "kind": self.kind(bid), "files": self.file_list(bid), "content_hash": self.content_hash(bid),
                 "spec": self.read_text(bid, "SPEC.md"), "prompt": self.read_text(bid, "PROMPT.txt"),
+                "spec_approval": self.spec_approval_status(bid),
                 "manifest": manifest}
 
     def rescan(self, bid: str) -> dict:

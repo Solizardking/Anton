@@ -1,13 +1,17 @@
-# Aristotle — the formal-verification operator agent
+# Son of Anton — the formal-verification operator agent
 
-**Aristotle** is a Clawd fleet specialist agent that operates Harmonic's
+**Son of Anton** is a Clawd fleet specialist agent that operates Harmonic's
 Aristotle formal-verification platform for the dev: it takes Solana / Rust
 programs from survey → spec → bundle → submission → verdict, under hard
 rails (per-project disclosure approval, no unasked credit spend, verdicts
 reported exactly as returned).
 
 It is an **operator agent built on Harmonic's platform — not a Harmonic
-product** and not affiliated with Harmonic beyond being a customer of
+product**. The agent's name is Son of Anton; "Aristotle" in this repo names
+the Harmonic platform/lane it operates (and the package names
+`aristotle_api` / `aristotle_solana`, which are unchanged). Repo:
+Solizardking/aristotle-agent (a rename to `son-of-anton` was ordered but
+that name is already taken by an existing repo, so the GitHub name stands). and not affiliated with Harmonic beyond being a customer of
 their prover. The name is the platform it operates; the manifest says so
 plainly, and so should anything published about it.
 
@@ -46,6 +50,31 @@ with a refutation, an OUT_OF_BUDGET run, a running task with a pending question)
 and no credits move. Set `ARISTOTLE_MODE=live` to use the real service.
 
 AWS deploy (mock by default) is documented in `DEPLOY.md`. Deploy only from the operator Mac with `--profile clawd`. Do not deploy from CI or a box that has no credentials.
+
+**The Paper page** (`/paper` in the UI): the project's own manifesto deck ("SOLANA: SON OF ANTON — A Framework
+for the Inevitable Death of Fiat", six slides) and the $CLAWD paper, reproduced as provided. The paper's source
+of record is `docs/CLAWD_PAPER.md`; the hero art is `frontend/public/son-of-anton.jpg`. The Paper is project
+literature — it carries no verification claim. `docs/reference/son_of_anton_sketch.rs` is the project's early
+code sketch, kept as a labelled historical reference only (see `docs/reference/README.md`): it is **not** the
+verified program and no verification result covers it.
+
+**The complete front-end experience (Son of Anton):** the dashboard is the landing page — target matrix
+(Solana / EVM / Rust / Lean), the six-step workflow (survey → draft spec → approve spec → prove →
+re-verify → report), live service status for our prover surfaces (prove/prover/lean.clawdcompute.us,
+from `/api/prover` + `/api/health`), an ACU pricing summary, projects, and run history from run records.
+`/new` is a six-step verify flow — source (Son of Anton preset, template starter, risk_vault codegen, or
+upload) → spec (edit, template draft via `POST /bundles/{id}/draft-spec`, approval gate) → secret scan →
+ACU estimate (stages, per-property budgets, prover-first savings) → run (**our prover first** via
+`POST /bundles/{id}/prover-first`, per-file holes/closed/remaining; the gated Aristotle lane is optional
+and secondary) → results (own-prover report, downloadable). `/pricing` is the full ACU estimator and the
+SVM settlement explainer. Report generation is a metered stage: `POST /projects/{id}/report` and
+`POST /bundles/{id}/report` assemble a downloadable markdown/JSON report (run record + property table +
+recheck for projects; scan + spec approval + prover-first + estimate for bundles) and store it.
+The **Son of Anton preset** (`GET /api/presets/son-of-anton`, `POST /api/presets/son-of-anton/bundle`)
+loads the real program — `son_of_anton_program` @ 6739080, single-file `lib.rs` (219 lines, Anchor
+0.30.1) — with the 2026-12-05 assessment's property list (P0–P4, P1b, P6–P9; P5/P10 crossed out) and is
+labelled **"assessment: verify with conditions"**: `execute_trade` moves no funds (DEX CPI is a stub)
+and the program-ID discrepancy is unresolved. Preset assets live in `aristotle_api/presets/son_of_anton/`.
 
 ## Our own prover first, Aristotle last
 
@@ -106,6 +135,10 @@ The UI uses Dynamic (email OTP + EVM / Solana / Bitcoin wallets) and sends the D
 | `POST /runs/continue/prepare` → `POST /runs/continue` | Billed follow-up task on an existing project, same gate. |
 | `GET /runs/watchers` | Cap watchers and an audit list of billed actions taken through this server. |
 | `GET /runs/records`, `GET /runs/records/{id}` | Persisted run records (SQLite locally; DynamoDB when `ARISTOTLE_RUNS_TABLE` is set). |
+| `GET /bundles/{id}/spec-approval`, `POST /bundles/{id}/spec/approve` | Son of Anton spec-approval gate (Phase 1): current approval state; approve the current SPEC.md (hash-bound, approver recorded). Editing SPEC.md invalidates it. |
+| `POST /bundles/{id}/draft-spec` | Deterministic template draft SPEC.md (Solana/EVM/Rust/Lean). Never auto-approved. |
+| `POST /projects/{id}/reverify` | Phase 2 independent local Lean re-verification; report stored on the run record. Never upgrades a non-PROVED property. |
+| `GET /api/pricing`, `POST /api/pricing/estimate`, `GET /api/templates/{target}` | ACU pricing/estimator and the target property templates (see Pricing). |
 
 ### Safety model (enforced server-side, covered by `tests/`)
 
@@ -138,6 +171,8 @@ The UI uses Dynamic (email OTP + EVM / Solana / Bitcoin wallets) and sends the D
   overshoot of up to one poll interval is possible.
 - **402 stops everything.** A 402 from Aristotle is returned to the UI as-is, nothing retries or pays, and all
   billed actions are refused (HTTP 423) until the server restarts.
+- **Spec approval before submit (Phase 1).** When a bundle has a SPEC.md, submit prepare is blocked (409) until the current spec is approved; the approval's spec_hash is bound into the one-time confirmation token. Per-property budgets are validated (known properties only, sum <= cap); a budget-stopped property is UNRESOLVED / no verdict, never a pass.
+- **Independent re-check (Phase 2).** Downloaded Lean artifacts can be re-checked locally (hole scan, Lean kernel on a temp copy, `#print axioms` audit). Recheck confirms or flags PROVED properties only and is reported as-is, including when unavailable.
 - **Mock by default.** Tests replace Aristotle with an in-memory gateway or a fake `aristotlelib` and block
   non-local sockets.
 
@@ -206,3 +241,19 @@ Prepared 2026-11-25. The agent package is complete and housed in the
 grant repo; execution is grant-gated — the Q1 Dark Protocol continuation
 waits on the Foundation-route credit decision, and every run waits on
 its own per-project approval regardless.
+
+## Pricing — ACU metering, settled on SVM (Solana)
+
+Son of Anton meters work in **ACUs** over three stages (spec drafting,
+proof search, report generation). **1 ACU = $0.20 USD.** Anchors (dev,
+2026-12-05): spec drafting for a small project = **25–50 ACUs ($5–$10)**;
+proving **10 safety properties on a sample ERC20 = 500–1,000 ACUs
+($100–$200)**. Targets: Solana, EVM, Rust, and Lean (Lean estimated at the
+prover-first rate; all figures are estimates, not measured prices).
+Charges are **settled on SVM — Solana — via x402 in USDC on Solana**; ACU
+is a metering unit only, not a token, and this repo only records metering
+(no wallet signing, no funds move). **Cheaper-always rule:** our own
+DeepSeek prover (prove.clawdcompute.us / prover.clawdcompute.us /
+lean.clawdcompute.us) runs first and what it closes is not billed at the
+external proof-search rate; the metered total is capped at the pre-approved
+estimate cap. Full spec: `specs/SOLANA-EVM-VERIFYING-SPEC.md`.

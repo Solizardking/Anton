@@ -21,7 +21,19 @@ fly secrets set --stage ARISTOTLE_SERVICE_SECRET="$(openssl rand -hex 32)"
 fly deploy --ha=false          # --ha=false keeps one machine / one volume
 ```
 
-Do not set real `ARISTOTLE_API_KEY` or LLM keys until you are leaving mock mode.
+## Secrets (names only — set on the Mac, never committed)
+
+LLM/codegen runs on our gateway / OpenRouter — Anthropic is not used. Our own
+Lean prover is the only prover by default (prover-only, fail-closed).
+
+```bash
+fly secrets set -a aristotle-agent GATEWAY_API_KEY=<gateway key> OPENROUTER_API_KEY=<openrouter key> LEAN_PROVER_API_KEY=<prover key>
+```
+
+`ARISTOTLE_API_KEY` (Harmonic) is NOT required. It is only needed for the
+opt-in Harmonic fallback, which additionally requires the plain env vars
+`ARISTOTLE_PROVER_ONLY=false` and `ARISTOTLE_ALLOW_HARMONIC_FALLBACK=true`
+(both, explicitly).
 
 ## Custom domain behind Cloudflare
 
