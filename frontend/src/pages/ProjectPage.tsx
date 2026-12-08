@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, fmtCredits, type ContinuePayload, type Health, type Prepared, type ProjectDetail, type Question } from "../api";
-import { ConfirmScreen, ErrorBox, PropertyTable, RunBanner } from "../components";
+import { api, fmtCredits, type ContinuePayload, type GeneratedReport, type Health, type Prepared, type ProjectDetail, type Question, type Recheck } from "../api";
+import { ConfirmScreen, ErrorBox, PropertyTable, ReportView, RunBanner } from "../components";
 import { subscribeProjectStream } from "../stream";
 
 function QuestionCard({ projectId, q, onDone }: { projectId: string; q: Question; onDone: () => void }) {
@@ -40,6 +40,8 @@ export default function ProjectPage({ health }: { health: Health | null }) {
   const [capOn, setCapOn] = useState(true);
   const [prepared, setPrepared] = useState<{ p: ContinuePayload; prep: Prepared } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recheck, setRecheck] = useState<Recheck | null>(null);
+  const [projReport, setProjReport] = useState<(GeneratedReport & { project_id: string }) | null>(null);
 
   const load = useCallback(() => {
     api.project(id).then((x) => { setD(x); setErr(null); }).catch((e) => setErr(e.message));
@@ -118,6 +120,29 @@ export default function ProjectPage({ health }: { health: Health | null }) {
           {c.artifacts.length > 0 && <ul className="small">{c.artifacts.map((a) => <li key={a}><code>{a}</code></li>)}</ul>}
         </div>
       ))}
+
+      <h3>Independent re-verification (Son of Anton, Phase 2)</h3>
+      <p className="small muted">Re-checks the Lean artifacts locally (hole scan, Lean kernel, axiom audit).
+        It can confirm or flag a PROVED property — it never upgrades a non-PROVED one.</p>
+      <button disabled={busy} onClick={async () => { setBusy(true); try { setRecheck(await api.reverify(id)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>
+        Re-verify locally
+      </button>
+      {(recheck ?? d.recheck) && (
+        <div className="small">
+          <p>Status: <b>{(recheck ?? d.recheck)!.status}</b> — {(recheck ?? d.recheck)!.detail}</p>
+          <p>Kernel: {(recheck ?? d.recheck)!.kernel_check.available ? ((recheck ?? d.recheck)!.kernel_check.ok ? "accepted" : "FAILED") : "unavailable"} ·
+             Axiom audit: {(recheck ?? d.recheck)!.axiom_audit.available ? "done" : "unavailable"}</p>
+          <ul>{(recheck ?? d.recheck)!.per_property.map((p) => <li key={p.name}><code>{p.name}</code>: {p.harmonic_status} → recheck {p.recheck}</li>)}</ul>
+        </div>
+      )}
+
+      <h3>Report</h3>
+      <p className="small muted">Assembles this run's record, the property table exactly as returned, and any
+        local re-verification into a downloadable report. Report generation is a metered stage (ACU).</p>
+      <button disabled={busy} onClick={async () => { setBusy(true); try { setProjReport(await api.projectReport(id)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>
+        Generate report
+      </button>
+      {projReport && <ReportView report={projReport} filename={`son-of-anton-report-${id}.md`} />}
 
       <h3>Artifacts</h3>
       {d.artifacts.length === 0 ? <p className="muted">None listed.</p> : <ul className="small">{d.artifacts.map((a) => <li key={a}><code>{a}</code></li>)}</ul>}

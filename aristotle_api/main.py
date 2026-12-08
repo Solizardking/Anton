@@ -18,10 +18,10 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from aristotle_solana import agent as sol_agent
-from aristotle_solana import codegen
+from aristotle_solana import codegen, pricing, specdraft
 from aristotle_solana.prover import ProverClient, ProverError, lean_holes
 
-from . import __version__, redact, verdicts
+from . import __version__, recheck as recheck_mod, redact, spec as spec_mod, verdicts
 from .auth import AuthError, authenticate, is_public_path
 from .bundles import BundleError, BundleStore
 from .capwatch import CapWatcher
@@ -81,6 +81,27 @@ class SubmitPayload(BaseModel):
     cap_credits: float = Field(gt=0)
     cancel_at_cap: bool = True
     questions: bool = True
+    # Per-property budgets: name -> credits (number) or {"credits": x, "acus": y}.
+    # A property stopped by its budget is UNRESOLVED / no verdict, never a pass.
+    property_budgets: dict | None = None
+
+
+class PricingEstimateRequest(BaseModel):
+    target_chain: str = "solana"
+    target_type: str | None = None
+    property_count: int = Field(10, ge=0, le=10_000)
+    project_size: Literal["small", "medium", "large"] = "small"
+    stages: list[str] | None = None
+    property_names: list[str] | None = None
+    prover_closed: int = Field(0, ge=0)
+
+
+class DraftSpecRequest(BaseModel):
+    target_chain: str | None = None
+
+
+class TemplateBundleRequest(BaseModel):
+    name: str | None = Field(None, max_length=80)
 
 
 class SubmitRequest(SubmitPayload):
@@ -105,10 +126,18 @@ class AnswerRequest(BaseModel):
 
 # ------------------------------------------------------------------------------------------ app
 
-def create_app(settings: Settings | None = None, gateway=None, prover=None) -> FastAPI:
+def create_app(settings: Settings | None = None, gateway=None, prover=None, clef=None) -> FastAPI:
     settings = settings or Settings.from_env()
     if gateway is None:
         gateway = LiveGateway() if settings.mode == "live" else MockGateway()
+    if clef is None:
+        # Clef is opt-in by key presence (GATEWAY_API_KEY / OPENROUTER_API_KEY);
+        # with no key configured there is no Clef client and no Clef calls.
+        from aristotle_solana.clef import ClefClient
+
+        clef = ClefClient.from_env()
+        if clef is not None:
+            clef.model = settings.clef_model
     redact.install()
 
     @asynccontextmanager
@@ -120,6 +149,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
                   docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
     app.state.settings = settings
     app.state.gw = gateway
+    app.state.clef = clef
     app.state.prover = prover if prover is not None else ProverClient()
     app.state.bundles = BundleStore(settings.data_dir)
     app.state.confirm = ConfirmationStore(settings.confirm_ttl_seconds)
@@ -208,10 +238,54 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
         if c > settings.max_cap_credits:
             raise HTTPException(400, f"cap exceeds ARISTOTLE_MAX_CAP_CREDITS ({settings.max_cap_credits})")
 
+    # ---- Son of Anton: spec-approval gate + per-property budgets (Phase 1)
+    def _spec_gate(bid: str) -> dict:
+        """Blocked (409) when a spec exists but is not approved/current.
+        Bundles with no SPEC.md are not gated here (nothing to approve)."""
+        st = app.state.bundles.spec_approval_status(bid)
+        if st["spec_present"] and not st["approved"]:
+            raise HTTPException(409, f"submit blocked: spec approval required — {st['reason']}. "
+                                     f"Review SPEC.md and approve it (POST /api/bundles/{bid}/spec/approve) first.")
+        return st
+
+    def _norm_budgets(req: SubmitPayload, known_props: list[str]) -> dict | None:
+        if not req.property_budgets:
+            return None
+        out = {}
+        total_credits = 0.0
+        for name, v in req.property_budgets.items():
+            if known_props and name not in known_props:
+                raise HTTPException(400, f"property_budgets: unknown property {name!r} "
+                                           f"(spec properties: {', '.join(known_props)})")
+            if isinstance(v, (int, float)):
+                entry = {"credits": float(v), "acus": None}
+            elif isinstance(v, dict):
+                entry = {"credits": float(v["credits"]) if v.get("credits") is not None else None,
+                         "acus": float(v["acus"]) if v.get("acus") is not None else None}
+            else:
+                raise HTTPException(400, f"property_budgets[{name!r}] must be a number or an object")
+            if entry["credits"] is not None:
+                if entry["credits"] <= 0:
+                    raise HTTPException(400, f"property_budgets[{name!r}] must be positive")
+                total_credits += entry["credits"]
+            out[name] = entry
+        if total_credits > float(req.cap_credits):
+            raise HTTPException(400, f"property_budgets sum ({total_credits} credits) exceeds "
+                                       f"cap_credits ({req.cap_credits})")
+        return out
+
     # ---- read-only
     @app.get("/api/health")
     async def health():
-        return {"ok": True, "version": __version__, "mode": gateway.mode,
+        prover_desc = {}
+        try:
+            prover_desc = app.state.prover.describe() or {}
+        except Exception:  # noqa: BLE001
+            prover_desc = {}
+        return {"ok": True, "agent": "Son of Anton", "version": __version__, "mode": gateway.mode,
+                "prover_only": settings.prover_only, "harmonic_fallback": settings.allow_harmonic_fallback,
+                "clef_model": settings.clef_model if app.state.clef is not None else None,
+                "prover_surfaces": prover_desc.get("surfaces"),
                 "api_key_configured": bool(gateway.key_configured()),
                 "cargo": bool(shutil.which("cargo")), "gitleaks": bool(shutil.which("gitleaks")),
                 "halted": app.state.halted, "default_cap_credits": settings.default_cap_credits,
@@ -276,6 +350,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
                   "counterexamples": counterexamples, "artifacts": artifacts,
                   "questions": [q for q in qs if q.get("state") == "PENDING"],
                   "all_questions": qs, "cap_watch": app.state.watcher.state(project_id),
+                  "recheck": (app.state.records.list_by_project(project_id) or [{}])[0].get("recheck"),
                   "billing_stop": tstatus == "OUT_OF_BUDGET"}
         await _sync_record(project_id, detail)
         return detail
@@ -283,6 +358,134 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
     @app.get("/api/projects/{project_id}")
     async def project_detail(project_id: str):
         return await _detail(_pid(project_id))
+
+    @app.post("/api/projects/{project_id}/reverify")
+    async def reverify(project_id: str):
+        """Phase 2: independent local Lean re-verification. Separate from the
+        Harmonic verdict — confirms/flags PROVED properties only, never
+        upgrades anything, and is stored on the run record."""
+        _pid(project_id)
+        sources: dict[str, str] = {}
+        gw_sources = getattr(gateway, "artifact_sources", None)
+        if gw_sources is not None:
+            sources.update(await gw_sources(project_id))
+        recs = app.state.records.list_by_project(project_id)
+        if recs and recs[0].get("bundle_id"):
+            bid = recs[0]["bundle_id"]
+            try:
+                for rel in app.state.bundles.lean_files(bid):
+                    sources.setdefault(rel, app.state.bundles.read_text(bid, rel) or "")
+            except Exception:  # noqa: BLE001 - a missing bundle must not hide the report
+                pass
+        props = await gateway.properties(project_id)
+        report = await asyncio.to_thread(recheck_mod.recheck_files, sources, props)
+        report["project_id"] = project_id
+        if recs:
+            app.state.records.update(recs[0]["record_id"], recheck=report)
+        return report
+
+    # ---- report generation (a metered stage: report_generation ACUs)
+    def _report_target(bundle_id: str | None) -> str:
+        if bundle_id:
+            try:
+                return {"lean": "lean", "rust": "solana", "c": "rust", "verilog": "rust"}.get(
+                    app.state.bundles.kind(bundle_id), "rust")
+            except Exception:  # noqa: BLE001
+                return "rust"
+        return "rust"
+
+    def _report_metering(target_type: str, n_props: int) -> dict:
+        est = pricing.estimate(target_type, n_props, "small", stages=["report_generation"])
+        return {"stage": "report_generation", "target_type": target_type, **est["stages"]["report_generation"],
+                "acu_usd": pricing.ACU_USD, "settlement": pricing.SETTLEMENT}
+
+    @app.post("/api/projects/{project_id}/report")
+    async def project_report(project_id: str):
+        """Assemble the downloadable verification report for a project: run
+        record + property table (statuses exactly as returned) + recheck.
+        Generation only — it changes no verdict and contacts no prover."""
+        _pid(project_id)
+        detail = await _detail(project_id)
+        recs = app.state.records.list_by_project(project_id)
+        rec = recs[0] if recs else {}
+        props = detail["properties"]
+        metering = _report_metering(_report_target(rec.get("bundle_id")), len(props))
+        rc = detail.get("recheck") or {}
+        lines = [f"# Son of Anton — verification report", "",
+                 f"Project: {detail['project'].get('name') or project_id} (`{project_id}`)",
+                 f"Generated: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}",
+                 f"Run status (as returned): {detail['run']['status']} — {detail['run']['label']}",
+                 f"Overall: {detail['summary']['overall']}", "",
+                 "## Properties (only PROVED is a pass)", "",
+                 "| Property | Status | Evidence | Source |", "|---|---|---|---|"]
+        for p in props:
+            lines.append(f"| `{p.get('name')}` | {p.get('status')} | {p.get('evidence') or ''} | {p.get('source') or ''} |")
+        if detail["counterexamples"]:
+            lines += ["", "## Counterexamples & evidence", ""]
+            for c in detail["counterexamples"]:
+                lines.append(f"- `{c['name']}` {c['status']}: {c.get('why') or ''}")
+        lines += ["", "## Independent re-verification (local Lean recheck)", "",
+                  (f"Status: {rc.get('status')} — {rc.get('detail')}" if rc else
+                   "Not run yet. Re-verify from the project page; a recheck can confirm or flag a "
+                   "PROVED property, it never upgrades a non-PROVED one."), "",
+                  "## Metering — report generation", "",
+                  f"Report generation: {metering['acu_low']}–{metering['acu_high']} ACU "
+                  f"(${metering['usd_low']}–${metering['usd_high']} at ${pricing.ACU_USD}/ACU). "
+                  "Settlement: x402, USDC on Solana (SVM). ACU is a metering unit, not a token. "
+                  "Metering is recorded only in this build; no funds move.", "",
+                  "Verdict law: only PROVED is a pass. OUT_OF_BUDGET / COMPLETE_WITH_ERRORS runs "
+                  "have no verdict; a property stopped by its budget is UNRESOLVED, never evidence of security."]
+        out = {"project_id": project_id, "generated_at": time.time(), "markdown": "\n".join(lines) + "\n",
+               "metering": metering, "summary": detail["summary"], "run": detail["run"]}
+        if recs:
+            app.state.records.update(recs[0]["record_id"], report=out)
+        return out
+
+    @app.post("/api/bundles/{bundle_id}/report")
+    async def bundle_report(bundle_id: str):
+        """Report for the own-prover lane (no Harmonic project needed):
+        bundle + secret scan + spec approval + prover-first results + ACU
+        estimate. This is the completable-without-Harmonic results view."""
+        b = app.state.bundles
+        view = b.view(bundle_id)
+        approval = b.spec_approval_status(bundle_id)
+        pf = b.prover_first(bundle_id) or {}
+        target = _report_target(bundle_id)
+        n_props = len(approval.get("properties") or [])
+        metering = _report_metering(target, n_props)
+        est = pricing.estimate(target, n_props, "small")
+        closed = pf.get("closed") or []
+        remaining = pf.get("remaining") or []
+        closed_txt = ", ".join("`%s` (%s)" % (c["lemma"], c["file"]) for c in closed) or "none"
+        remaining_txt = ", ".join("`%s` (%s)" % (r["lemma"], r["file"]) for r in remaining) or "none"
+        lines = [f"# Son of Anton — own-prover report", "",
+                 f"Bundle: {view.get('name')} (`{bundle_id}`), kind {view.get('kind')}, "
+                 f"{len(view.get('files') or [])} files, hash `{view.get('content_hash', '')[:16]}…`",
+                 f"Generated: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}", "",
+                 "## Spec approval", "",
+                 (f"Approved by {approval['approval']['approver']} (hash `{approval['spec_hash'][:16]}…`)"
+                  if approval.get("approved") else f"NOT approved — {approval.get('reason')}"),
+                 "", "Properties: " + (", ".join(f"`{p}`" for p in approval.get("properties") or []) or "none parsed"),
+                 "", "## Secret scan", "",
+                 (f"Clean ({', '.join((view.get('scan') or {}).get('engines') or [])})."
+                  if (view.get("scan") or {}).get("clean") else "Not clean or not scanned — submit is blocked."),
+                 "", "## Our prover first (DeepSeek-Prover-V2-7B + Lean kernel)", "",
+                 (f"Backend: {pf.get('backend')}. Closed: {closed_txt}. Remaining: {remaining_txt}."
+                  if pf else "Not run yet on this bundle. Run prover-first from the verify flow; "
+                             "only proofs our own verifier accepted are ever written into the bundle."),
+                 "", "## ACU estimate", "",
+                 f"Total estimate ({target}, {n_props} properties, small): "
+                 f"{est['total']['acu_low']}–{est['total']['acu_high']} ACU "
+                 f"(${est['total']['usd_low']}–${est['total']['usd_high']}). "
+                 f"Report generation: {metering['acu_low']}–{metering['acu_high']} ACU. "
+                 "What our prover closes is not billed at the external proof-search rate; "
+                 "the metered total is capped at the pre-approved estimate cap.", "",
+                 "Verdict law: only PROVED is a pass; budget-stopped is UNRESOLVED, never evidence of security. "
+                 "Settlement: x402, USDC on Solana (SVM); ACU is a metering unit, not a token; no funds move in this build."]
+        out = {"bundle_id": bundle_id, "generated_at": time.time(), "markdown": "\n".join(lines) + "\n",
+               "metering": metering, "estimate": est, "spec_approval": approval, "prover_first": pf or None}
+        b.set_report(bundle_id, out)
+        return out
 
     @app.get("/api/projects/{project_id}/questions")
     async def project_questions(project_id: str):
@@ -385,6 +588,145 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
     async def scan(bundle_id: str):
         return await asyncio.to_thread(app.state.bundles.rescan, bundle_id)
 
+    # ---- Son of Anton: spec approval, draft specs, pricing (ACU / SVM settlement)
+    @app.get("/api/bundles/{bundle_id}/spec-approval")
+    async def spec_approval(bundle_id: str):
+        return app.state.bundles.spec_approval_status(bundle_id)
+
+    @app.post("/api/bundles/{bundle_id}/spec/approve")
+    async def approve_spec(bundle_id: str, request: Request):
+        actor = _actor(request)
+        return await asyncio.to_thread(app.state.bundles.approve_spec, bundle_id,
+                                       actor.get("dynamic_user_id") or "operator")
+
+    @app.post("/api/bundles/{bundle_id}/draft-spec")
+    async def draft_spec(bundle_id: str, body: DraftSpecRequest | None = None):
+        """Deterministic template draft. Writes SPEC.md as a DRAFT — never
+        approved; the approval gate above is still required before submit."""
+        b = app.state.bundles
+        files = [f["path"] for f in b.file_list(bundle_id)]
+        draft = specdraft.draft_spec(b.meta(bundle_id).get("name", "project"), b.kind(bundle_id),
+                                     files, (body.target_chain if body else None))
+        await asyncio.to_thread(b.write_text, bundle_id, "SPEC.md", draft["spec"])
+        return {**draft, "spec_approval": b.spec_approval_status(bundle_id)}
+
+    @app.get("/api/pricing")
+    async def pricing_info():
+        return {"agent": "Son of Anton", "acu_usd": pricing.ACU_USD, "stages": list(pricing.STAGES),
+                "targets": list(pricing.CHAINS), "settlement": pricing.SETTLEMENT,
+                "anchors": {"spec_drafting_small_project_acu": [25, 50],
+                            "erc20_10_properties_proof_search_acu": [500, 1000]},
+                "templates": {k: {"name": v["name"], "properties": [p["name"] for p in v["properties"]]}
+                              for k, v in pricing.TEMPLATES.items()},
+                "rule": pricing.prover_first_savings(pricing.estimate(), 0)["rule"]}
+
+    @app.get("/api/templates/{target}")
+    async def template(target: str):
+        t = pricing.TEMPLATES.get(target.lower())
+        if not t:
+            raise HTTPException(404, f"no template for target {target!r}; targets: {sorted(pricing.TEMPLATES)}")
+        return {"target": target.lower(), **t}
+
+    @app.post("/api/templates/{target}/bundle")
+    async def template_bundle(target: str, body: TemplateBundleRequest | None = None):
+        """Create a spec-first starter bundle from a target template.
+
+        The bundle carries the template's DRAFT spec (never approved — the
+        spec-approval gate still applies), a default prompt, and a TARGET.md
+        stating plainly that no target source code is in the bundle yet:
+        real source arrives via upload or codegen, and this starter exists so
+        the spec → approve → estimate → prover flow can start immediately.
+        Local only; nothing leaves the box."""
+        tgt = target.lower()
+        t = pricing.TEMPLATES.get(tgt)
+        if not t:
+            raise HTTPException(404, f"no template for target {target!r}; targets: {sorted(pricing.TEMPLATES)}")
+        name = (body.name if body and body.name else t["name"]).strip() or t["name"]
+        files_list = ["SPEC.md", "PROMPT.txt", "TARGET.md"]
+        draft = specdraft.draft_spec(name, "unknown", files_list, tgt)
+        target_md = (f"# Target: {tgt} — template {t['name']}\n\n"
+                     "This is a spec-first starter bundle created by Son of Anton. It contains a DRAFT\n"
+                     "spec only — NO target source code is included yet. Add the real program/contract\n"
+                     "source by uploading it as a new bundle (or generate the risk_vault crate), then\n"
+                     "re-draft or edit SPEC.md, approve the spec, and run the estimate/prover steps.\n"
+                     f"Template properties: {', '.join(p['name'] for p in t['properties'])}\n")
+        data = [("SPEC.md", draft["spec"].encode()), ("PROMPT.txt", codegen.default_prompt(name).encode()),
+                ("TARGET.md", target_md.encode())]
+        bid = await asyncio.to_thread(app.state.bundles.from_upload, name, data,
+                                      settings.max_upload_bytes, settings.max_upload_files)
+        view = app.state.bundles.view(bid)
+        return {**view, "template_target": tgt, "template": t["name"],
+                "preset_note": "spec-first starter: no target source code in this bundle yet"}
+
+    # ---- preset: verify the Son of Anton program (assessment 2026-12-05)
+    _preset_dir = Path(__file__).parent / "presets" / "son_of_anton"
+
+    def _preset_meta() -> dict:
+        spec_text = (_preset_dir / "SPEC.md").read_text() if (_preset_dir / "SPEC.md").exists() else ""
+        return {
+            "id": "son-of-anton",
+            "name": "Verify the Son of Anton program",
+            "assessment": "verify with conditions",
+            "assessment_label": "assessment: verify with conditions — not production-ready",
+            "target": {"repo": "Solizardking/son_of_anton_program", "commit": "6739080",
+                       "file": "programs/son_of_anton_program/src/lib.rs", "lines": 219,
+                       "framework": "Anchor 0.30.1", "instructions": 6, "state": "Vault PDA"},
+            "headline": [
+                "execute_trade currently moves NO funds — the DEX CPI is a comment/stub; "
+                "tracked balance and real lamports diverge after the first trade, and lamports leave only via purge.",
+                "Program-ID discrepancy UNRESOLVED: source/README 2eAYPYKbawLyNjEBiuzmXCsiAmKggKvyVLdTf98xubjf "
+                "vs Anchor.toml mainnet Dykb6tCkmTgZvJphjVMGnc3NnD24KWGxPP5sB3xu8rK2. Deployment/value-at-risk not checked on-chain.",
+                "Authority is root by design (manages agents; purge drains everything to authority) — a trust assumption, not a property.",
+            ],
+            "properties": spec_mod.parse_spec_properties(spec_text),
+            "excluded_properties": [
+                {"id": "P5", "name": "authority impotence", "why": "crossed out in the assessment: false by design — authority can purge and drain everything"},
+                {"id": "P10", "name": "fee accounting bounds", "why": "crossed out in the assessment: the program charges no fees; nothing to bound"},
+            ],
+            "estimate_acu": {"low": 400, "high": 900, "usd_low": 80, "usd_high": 180,
+                             "note": "labelled estimate from the assessment, not a quote; Harmonic credit burn is separate and uncalibrated"},
+            "source_included": (_preset_dir / "lib.rs").exists(),
+        }
+
+    @app.get("/api/presets/son-of-anton")
+    async def preset_son_of_anton():
+        return _preset_meta()
+
+    @app.post("/api/presets/son-of-anton/bundle")
+    async def preset_son_of_anton_bundle():
+        """Create the preset bundle: the real lib.rs @6739080 (fetched via the
+        GitHub MCP — the clone never landed in the egress stall), the
+        assessment's SPEC.md (DRAFT for approval purposes — the gate still
+        applies), PRESET.md with the findings, and a default prompt.
+        Local only; nothing is submitted anywhere."""
+        if not (_preset_dir / "lib.rs").exists():
+            raise HTTPException(503, "preset source lib.rs is not present in this deployment; "
+                                     "the property list is available from GET /api/presets/son-of-anton")
+        name = "son-of-anton-program"
+        data = [("programs/son_of_anton_program/src/lib.rs", (_preset_dir / "lib.rs").read_bytes()),
+                ("SPEC.md", (_preset_dir / "SPEC.md").read_bytes()),
+                ("PRESET.md", (_preset_dir / "PRESET.md").read_bytes()),
+                ("PROMPT.txt", codegen.default_prompt(name).encode())]
+        bid = await asyncio.to_thread(app.state.bundles.from_upload, name, data,
+                                      settings.max_upload_bytes, settings.max_upload_files)
+        view = app.state.bundles.view(bid)
+        return {**view, "preset": _preset_meta()}
+
+    @app.post("/api/pricing/estimate")
+    async def pricing_estimate(req: PricingEstimateRequest):
+        try:
+            est = pricing.estimate(req.target_chain, req.property_count, req.project_size,
+                                   req.stages, target_type=req.target_type)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        out = {"estimate": est}
+        if req.property_names:
+            out["per_property_budgets"] = pricing.per_property_budgets(est, req.property_names)
+        if req.prover_closed:
+            out["prover_first_savings"] = pricing.prover_first_savings(
+                est, req.prover_closed, req.project_size, target_type=est["target_type"])
+        return out
+
     # ---- our own prover first (free: no Aristotle, no credits)
     def _lean_holes_by_file(bid: str) -> dict[str, list[str]]:
         out = {}
@@ -424,12 +766,50 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
         report = {"content_hash": bundles.content_hash(bundle_id), "tried_at": time.time(), "backend": backend,
                   "files": report_files, "remaining": [{"file": f["file"], "lemma": h} for f in report_files for h in f["remaining"]],
                   "closed": [{"file": f["file"], "lemma": h} for f in report_files for h in f["closed"]]}
+        if report["remaining"] and app.state.clef is not None:
+            # Clef System One triage at the real decision point: lemmas remain,
+            # so what next? ADVISORY ONLY — recorded in the report; the
+            # prover-only gate below never consults it.
+            try:
+                report["clef_advice"] = await asyncio.to_thread(
+                    app.state.clef.triage_remaining, closed=len(report["closed"]),
+                    remaining=report["remaining"], prover_only=settings.prover_only)
+            except Exception as e:  # noqa: BLE001 — advisory; never break the prover run
+                report["clef_advice"] = {"error": f"{type(e).__name__}: {e}"[:200]}
         bundles.set_prover_first(bundle_id, report)
         return report
 
+    def _harmonic_allowed() -> bool:
+        """Harmonic/aristotlelib submission is reachable ONLY when the dev has
+        explicitly opted in twice: prover-only off AND the fallback on. Mock
+        mode is not Harmonic at all, so it is never gated here."""
+        if gateway.mode != "live":
+            return True
+        return (not settings.prover_only) and settings.allow_harmonic_fallback
+
+    def _prover_only_block(what: str) -> HTTPException:
+        return HTTPException(409, f"submit blocked: prover-only mode — {what} cannot be verified by our own "
+                                  "prover, and Harmonic fallback is disabled. To allow Harmonic, set "
+                                  "ARISTOTLE_PROVER_ONLY=false AND ARISTOTLE_ALLOW_HARMONIC_FALLBACK=true.")
+
     def _prover_gate(bid: str) -> dict | None:
         """Lean bundles: Aristotle is only for what our prover failed on. Returns the current report (or None for
-        non-Lean bundles / when the gate is off)."""
+        non-Lean bundles / when the gate is off).
+
+        Prover-only (default): in live mode, anything our prover has not
+        verified FAILS CLOSED here instead of reaching aristotlelib/Harmonic —
+        for non-Lean bundles too, since our prover cannot verify them at all."""
+        if not _harmonic_allowed():
+            if app.state.bundles.kind(bid) != "lean":
+                raise _prover_only_block(f"bundle kind {app.state.bundles.kind(bid)!r} (our prover verifies Lean only)")
+            rep0 = app.state.bundles.prover_first(bid)
+            if rep0 and rep0.get("content_hash") == app.state.bundles.content_hash(bid) and not rep0["remaining"]:
+                raise HTTPException(409, "submit blocked: nothing left to submit; our prover closed every lemma that had a sorry")
+            if rep0 and rep0.get("content_hash") == app.state.bundles.content_hash(bid):
+                raise _prover_only_block(f"our prover could not verify {len(rep0['remaining'])} lemma(s) "
+                                         f"({', '.join(r['lemma'] for r in rep0['remaining'])})")
+            raise HTTPException(409, "submit blocked: run our own prover first (POST /api/bundles/{id}/prover-first); "
+                                     "prover-only mode submits nothing to Harmonic")
         if not settings.require_prover_first or app.state.bundles.kind(bid) != "lean":
             return None
         rep = app.state.bundles.prover_first(bid)
@@ -452,11 +832,28 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
                      "Prove ONLY these remaining lemmas and do not change any theorem statement:\n" + lemmas)
         return text
 
+    def _pricing_block(bid: str, props: list[str]) -> tuple[dict, dict]:
+        kind = app.state.bundles.kind(bid)
+        target = specdraft.TARGET_FOR_KIND.get(kind, "rust")
+        est = pricing.estimate(target, len(props) or 1, "small")
+        rep = app.state.bundles.prover_first(bid) if kind == "lean" else None
+        closed = len(rep["closed"]) if rep else 0
+        savings = pricing.prover_first_savings(est, closed, "small", target_type=target)
+        return est, savings
+
     def _submit_payload(req: SubmitPayload) -> dict:
+        st = _spec_gate(req.bundle_id)
+        budgets = _norm_budgets(req, st["properties"])
+        est, savings = _pricing_block(req.bundle_id, st["properties"])
         return {"bundle_id": req.bundle_id, "bundle_hash": app.state.bundles.content_hash(req.bundle_id),
                 "name": req.name, "prompt": _final_prompt(req.bundle_id, req.prompt, req.scope), "scope": req.scope,
                 "cap_credits": float(req.cap_credits), "cancel_at_cap": req.cancel_at_cap,
-                "questions": req.questions}
+                "questions": req.questions,
+                "spec_approval": ({"spec_hash": st["spec_hash"], "approved_at": st["approval"]["approved_at"],
+                                   "approver": st["approval"]["approver"], "properties": st["properties"]}
+                                  if st["approved"] else None),
+                "property_budgets": budgets,
+                "pricing_estimate": est, "prover_first_savings": savings}
 
     async def _baseline(cancel_at_cap: bool) -> dict | None:
         try:
@@ -495,6 +892,9 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
             "balance_credits": credits,
             "balance_after_cap_credits": (credits - req.cap_credits) if credits is not None else None,
             "questions": req.questions, "prompt": payload["prompt"], "bundle_hash": payload["bundle_hash"],
+            "spec_approval": payload["spec_approval"], "property_budgets": payload["property_budgets"],
+            "pricing_estimate": payload["pricing_estimate"],
+            "prover_first_savings": payload["prover_first_savings"],
             "files": files, "file_count": len(files), "kind": app.state.bundles.kind(req.bundle_id),
             "prover_first": (lambda r: {"backend": r["backend"], "closed": r["closed"], "remaining": r["remaining"]}
                              if r else None)(_prover_gate(req.bundle_id))}}
@@ -531,6 +931,9 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
             "cap_credits": req.cap_credits,
             "cancel_at_cap": req.cancel_at_cap,
             "questions_enabled": req.questions,
+            "spec_approval": payload["spec_approval"],
+            "property_budgets": payload["property_budgets"],
+            "pricing_estimate": payload["pricing_estimate"],
             "status": "IN_PROGRESS",
             "billing_stop": False,
             "intent": payload,
@@ -546,6 +949,8 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
         _not_halted()
         _pid(req.project_id)
         _cap(req.cap_credits)
+        if not _harmonic_allowed():
+            raise _prover_only_block("continuing an existing Harmonic project")
         project = await gateway.get_project(req.project_id)
         bal = await _baseline(req.cancel_at_cap)
         payload = _continue_payload(req)
@@ -565,6 +970,8 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None) -> F
         _not_halted()
         _pid(req.project_id)
         _cap(req.cap_credits)
+        if not _harmonic_allowed():
+            raise _prover_only_block("continuing an existing Harmonic project")
         payload = _continue_payload(req)
         app.state.confirm.consume(req.confirmation_token, "continue", payload)
         bal = await _baseline(req.cancel_at_cap)

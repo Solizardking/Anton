@@ -53,6 +53,7 @@ class Gateway(Protocol):
     async def submit(self, project_dir: Path, prompt: str, name: str, questions: bool) -> dict: ...
     async def continue_project(self, project_id: str, prompt: str, questions: bool) -> dict: ...
     async def cancel(self, project_id: str) -> dict: ...
+    async def artifact_sources(self, project_id: str) -> dict: ...  # {relpath: Lean source} for recheck
 
 
 def _iso(v: Any) -> str | None:
@@ -188,6 +189,11 @@ class LiveGateway:
         project = await self._call(Project.from_id(project_id))
         task = await self._call(project.ask(prompt, agent_questions_setting=setting))
         return {"project_id": project_id, "task_id": task.agent_task_id, "web_url": web_url(project_id)}
+
+    async def artifact_sources(self, project_id: str) -> dict:
+        # The SDK surface used here exposes artifact *paths* on properties, not
+        # downloadable contents; report none rather than inventing a download.
+        return {}
 
     async def cancel(self, project_id: str) -> dict:
         _, tasks = await self._tasks(project_id, limit=1)
@@ -389,6 +395,14 @@ class MockGateway:
         t = self._task("IN_PROGRESS", started=self.clock(), props_final=final, props_running=running, prompt=prompt)
         p["tasks"].append(t)
         return {"project_id": project_id, "task_id": t["task_id"], "web_url": web_url(project_id)}
+
+    async def artifact_sources(self, project_id: str) -> dict:
+        # Mock artifacts: the seeded complete project carries a small Lean proof file.
+        if project_id == "mock-vault-complete":
+            return {"proofs/Vault.lean": "theorem no_panic : True := trivial\n"
+                                         "theorem daily_cap_invariant : True := trivial\n"
+                                         "theorem trade_cap : True := trivial\n"}
+        return {}
 
     async def cancel(self, project_id: str) -> dict:
         p = self._p(project_id)

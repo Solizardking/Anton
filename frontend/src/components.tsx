@@ -1,6 +1,43 @@
 import { useState } from "react";
-import type { ConfirmSummary, Property, RunView } from "./api";
+import type { ConfirmSummary, GeneratedReport, PricingEstimate, Property, RunView } from "./api";
 import { fmtCredits } from "./api";
+
+export function downloadText(filename: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function EstimateTable({ est }: { est: PricingEstimate }) {
+  const rows = Object.entries(est.stages);
+  return (
+    <table>
+      <thead><tr><th>Stage</th><th>ACU</th><th>USD ($0.20/ACU)</th></tr></thead>
+      <tbody>
+        {rows.map(([stage, r]) => (
+          <tr key={stage}><td>{stage.replace("_", " ")}</td><td>{r.acu_low}–{r.acu_high}</td><td>${r.usd_low}–${r.usd_high}</td></tr>
+        ))}
+        <tr><td><b>Total</b></td><td><b>{est.total.acu_low}–{est.total.acu_high} ACU</b></td><td><b>${est.total.usd_low}–${est.total.usd_high}</b></td></tr>
+      </tbody>
+    </table>
+  );
+}
+
+export function ReportView({ report, filename }: { report: GeneratedReport; filename: string }) {
+  return (
+    <div>
+      <p className="small">Report generation metered at {report.metering.acu_low}–{report.metering.acu_high} ACU
+        (${report.metering.usd_low}–${report.metering.usd_high}). Settlement: x402, USDC on Solana (SVM) —
+        metering recorded only in this build; no funds move.</p>
+      <div className="row">
+        <button onClick={() => downloadText(filename, report.markdown)}>Download report (.md)</button>
+        <button onClick={() => downloadText(filename.replace(/\.md$/, ".json"), JSON.stringify(report, null, 2))}>Download report data (.json)</button>
+      </div>
+      <pre>{report.markdown}</pre>
+    </div>
+  );
+}
 
 export function StatusBadge({ status, kind }: { status: string; kind?: string }) {
   // The text is the status exactly as Aristotle returned it; the colour is only a hint.
