@@ -76,6 +76,10 @@ loads the real program — `son_of_anton_program` @ 6739080, single-file `lib.rs
 labelled **"assessment: verify with conditions"**: `execute_trade` moves no funds (DEX CPI is a stub)
 and the program-ID discrepancy is unresolved. Preset assets live in `aristotle_api/presets/son_of_anton/`.
 
+## Crust proof agent
+
+The [local-first Crust prototype](docs/crust-proof-agent.md) plans a bounded proof search, optionally uses a loopback model to select a reviewed recipe, and records an independently replayable Lean verdict. It cannot submit to Aristotle or spend credits.
+
 ## Our own prover first, Aristotle last
 
 For Lean bundles, Aristotle is only for the lemmas our own prover (lean-prover, DeepSeek-Prover-V2-7B on Fly behind
