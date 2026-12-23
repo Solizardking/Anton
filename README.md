@@ -4,6 +4,8 @@ Anton proves that a program follows its rules. You write the rules in plain word
 
 Live at **[anton.crust.trade](https://anton.crust.trade)**. Part of the Clawd Compute family.
 
+**Preview.** It has not been audited. A proof covers a model of a program, so don't rely on it alone to protect real funds.
+
 ## How it works
 
 1. **Rules.** `SPEC.md` lists what must always be true, one named rule each.
@@ -20,11 +22,11 @@ It covers the Lean model, not the compiled program. Whether the model matches th
 
 ## Run it
 
-You need Python 3.11+, Node 22+, and a key for the prover.
+You need Python 3.11+, Node 22+, a [Dynamic](https://www.dynamic.xyz) environment for sign-in, and a key for the prover.
 
 ```bash
 make install
-cp .env.example .env      # add LEAN_PROVER_API_KEY, and GATEWAY_API_KEY for drafting
+cp .env.example .env      # add DYNAMIC_ENVIRONMENT_ID and LEAN_PROVER_API_KEY, and GATEWAY_API_KEY for drafting
 make dev                  # http://127.0.0.1:5173
 ```
 
@@ -52,7 +54,9 @@ anton check ./risk_vault          # check only, no file is changed
 | `examples/risk_gate` | The same idea in hardware: Verilog with 7 proofs |
 | `examples/clawd_paper` | The theorems in the [CLAWD paper](docs/CLAWD_PAPER.md) |
 
-More: [deploying](DEPLOY.md) · [contributing](CONTRIBUTING.md) · [the local proof lab](docs/crust-proof-agent.md) · [SolanaOS](docs/SOLANAOS.md)
+More: [contributing](CONTRIBUTING.md) · [the local proof lab](docs/crust-proof-agent.md) · [SolanaOS](docs/SOLANAOS.md) · [security](SECURITY.md) · [releasing](docs/PUBLICATION-CHECKLIST.md)
+
+`docker compose up --build` runs the whole thing in one container.
 
 ## Safety
 

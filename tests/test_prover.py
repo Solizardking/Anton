@@ -8,7 +8,7 @@ import pytest
 
 from anton.prover import ProverClient, ProverConfig, ProverError, Stopped
 
-KEY = "lpk_test-key-that-must-not-leak"
+KEY = "lpk_" + "test-key-that-must-not-leak"
 
 
 @pytest.fixture

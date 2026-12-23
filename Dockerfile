@@ -4,7 +4,9 @@ WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
-RUN npm run build
+# Built into the web app. The server needs the same value when it runs.
+ARG DYNAMIC_ENVIRONMENT_ID=
+RUN DYNAMIC_ENVIRONMENT_ID="$DYNAMIC_ENVIRONMENT_ID" npm run build
 
 FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \

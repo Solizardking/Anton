@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { connectAndVerifyWithWalletProvider } from "@dynamic-labs-sdk/client";
 import { createWaasWalletAccounts, getChainsMissingWaasWalletAccounts } from "@dynamic-labs-sdk/client/waas";
+import { SIGN_IN_SET_UP } from "./dynamicClient";
 import {
   useGetAvailableWalletProvidersData,
   useGetWalletAccounts,
@@ -46,6 +47,15 @@ export function Login({ ready }: { ready: boolean }) {
     if (otpVerification) verifyOTP({ otpVerification, verificationToken: code.trim() });
     else sendEmailOTP({ email: email.trim() });
   };
+
+  if (!SIGN_IN_SET_UP) {
+    return (
+      <div className="card login" id="sign-in">
+        <h2>Sign in</h2>
+        <div className="banner warn">Sign-in is not set up here. Whoever runs this copy has to set DYNAMIC_ENVIRONMENT_ID and build it again.</div>
+      </div>
+    );
+  }
 
   return (
     <div className="card login" id="sign-in">

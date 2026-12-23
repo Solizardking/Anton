@@ -1,4 +1,4 @@
-# SPEC — Son of Anton program (preset, from VERIFY-ASSESSMENT 2026-12-05)
+# SPEC — Son of Anton program (preset, from a survey on 2026-12-05)
 
 > Preset status: **assessment: VERIFY WITH CONDITIONS** — not production-ready.
 > Target pinned: Solizardking/son_of_anton_program @ 6739080, single file
@@ -47,5 +47,3 @@
   verified. Anchor generated code is in the model boundary as documented in
   specs/SOLANA-EVM-VERIFYING-SPEC.md.
 - Only PROVED is a pass. Anything else is UNRESOLVED, and says nothing about security.
-- ACU estimate (assessment, labelled estimate): ≈400–900 ACUs ≈ $80–$180
-  total for this program.

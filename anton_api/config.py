@@ -11,8 +11,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-DEFAULT_DYNAMIC_ENVIRONMENT_ID = "70790161-7909-43dc-9d2b-47c67956d943"
-
 
 @dataclass
 class Settings:
@@ -22,13 +20,11 @@ class Settings:
     static_dir: Path | None = None
     max_upload_bytes: int = 20 * 1024 * 1024
     max_upload_files: int = 2000
-    # Dynamic auth (environment id is public, not a secret).
-    dynamic_environment_id: str = DEFAULT_DYNAMIC_ENVIRONMENT_ID
-    dynamic_issuer: str = f"app.dynamicauth.com/{DEFAULT_DYNAMIC_ENVIRONMENT_ID}"
-    dynamic_audience: str = DEFAULT_DYNAMIC_ENVIRONMENT_ID
-    dynamic_jwks_url: str = (
-        f"https://app.dynamicauth.com/api/v0/sdk/{DEFAULT_DYNAMIC_ENVIRONMENT_ID}/.well-known/jwks"
-    )
+    # Dynamic sign-in. The id is public, but there is no default: a copy of Anton must not accept another site's users.
+    dynamic_environment_id: str = ""  # empty = nobody can sign in
+    dynamic_issuer: str = ""
+    dynamic_audience: str = ""
+    dynamic_jwks_url: str = ""
     dynamic_jwks: dict[str, Any] | None = None  # test fixture; skips the network JWKS fetch
     service_secret: str | None = None  # Ergo shared secret; never logged or returned
     # Dynamic user ids that may see every project and have no limits. Empty = nobody.
@@ -46,11 +42,13 @@ class Settings:
         s = cls(
             data_dir=Path(os.environ.get("ANTON_DATA_DIR", "var")).resolve(),
             static_dir=Path(static).resolve() if static else None,
-            dynamic_environment_id=(os.environ.get("DYNAMIC_ENVIRONMENT_ID") or DEFAULT_DYNAMIC_ENVIRONMENT_ID).strip(),
+            dynamic_environment_id=os.environ.get("DYNAMIC_ENVIRONMENT_ID", "").strip(),
             service_secret=(os.environ.get("ANTON_SERVICE_SECRET") or "").strip() or None,
             operators=frozenset(u.strip() for u in os.environ.get("ANTON_OPERATORS", "").split(",") if u.strip()),
         )
         env_id = s.dynamic_environment_id
+        if not env_id:
+            return s._with_cors(cors)
         s.dynamic_issuer = (os.environ.get("DYNAMIC_ISSUER") or f"app.dynamicauth.com/{env_id}").strip()
         s.dynamic_audience = (os.environ.get("DYNAMIC_AUDIENCE") or env_id).strip()
         s.dynamic_jwks_url = (
@@ -61,6 +59,9 @@ class Settings:
         if raw_jwks:
             import json
             s.dynamic_jwks = json.loads(raw_jwks)
+        return s._with_cors(cors)
+
+    def _with_cors(self, cors: str | None) -> "Settings":
         if cors:
-            s.cors_origins = [o.strip() for o in cors.split(",") if o.strip()]
-        return s
+            self.cors_origins = [o.strip() for o in cors.split(",") if o.strip()]
+        return self

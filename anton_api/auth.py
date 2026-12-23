@@ -21,14 +21,7 @@ import jwt
 from jwt import PyJWK
 from starlette.requests import Request
 
-from anton_api.config import DEFAULT_DYNAMIC_ENVIRONMENT_ID, Settings
-
-# Public, not secret. Documented in the Dynamic console and in this repo.
-DEFAULT_JWKS_URL = (
-    f"https://app.dynamicauth.com/api/v0/sdk/{DEFAULT_DYNAMIC_ENVIRONMENT_ID}/.well-known/jwks"
-)
-DEFAULT_ISSUER = f"app.dynamicauth.com/{DEFAULT_DYNAMIC_ENVIRONMENT_ID}"
-DEFAULT_AUDIENCE = DEFAULT_DYNAMIC_ENVIRONMENT_ID
+from anton_api.config import Settings
 
 _jwks_lock = threading.Lock()
 _jwks_cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -80,6 +73,8 @@ def _const_eq(a: str, b: str) -> bool:
 
 
 def verify_dynamic_jwt(token: str, settings: Settings) -> Principal:
+    if not (settings.dynamic_environment_id and settings.dynamic_issuer and settings.dynamic_audience):
+        raise AuthError("sign-in is not set up on this server")
     try:
         header = jwt.get_unverified_header(token)
     except jwt.PyJWTError as e:
@@ -88,15 +83,13 @@ def verify_dynamic_jwt(token: str, settings: Settings) -> Principal:
         raise AuthError("invalid token")
     kid = header.get("kid")
     key = _signing_key(settings, kid)
-    issuer = settings.dynamic_issuer or DEFAULT_ISSUER
-    audience = settings.dynamic_audience or DEFAULT_AUDIENCE
     try:
         claims = jwt.decode(
             token,
             key=key,
             algorithms=["RS256"],
-            issuer=issuer,
-            audience=audience,
+            issuer=settings.dynamic_issuer,
+            audience=settings.dynamic_audience,
             options={"require": ["exp", "iss", "aud", "sub"]},
         )
     except jwt.PyJWTError as e:
@@ -141,7 +134,7 @@ def _signing_key(settings: Settings, kid: str | None):
 def _jwks(settings: Settings, force: bool = False) -> dict[str, Any]:
     if settings.dynamic_jwks:
         return settings.dynamic_jwks
-    url = (settings.dynamic_jwks_url or DEFAULT_JWKS_URL).strip()
+    url = settings.dynamic_jwks_url.strip()
     if url.startswith("file:") or url.startswith("/") or url.startswith("{"):
         if url.startswith("{"):
             return json.loads(url)
