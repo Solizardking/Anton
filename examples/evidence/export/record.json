@@ -1,0 +1,25 @@
+{
+ "run_status": "COMPLETE",
+ "sent_in": {
+  "AgentBudget.lean": "9d4e46e4a904e99fee7b6b0eedba83d1a6889378f983996fe18c807d9d4fe0db"
+ },
+ "theorems": [
+  {
+   "file": "AgentBudget.lean",
+   "theorem": "a_refused_call_changes_nothing",
+   "statement": "∀ (b : AgentBudget.Budget) (c : AgentBudget.Call), ¬AgentBudget.Allowed b c → AgentBudget.step b c = b",
+   "axioms": [
+    "propext"
+   ]
+  },
+  {
+   "file": "AgentBudget.lean",
+   "theorem": "spent_never_passes_the_limit",
+   "statement": "∀ (calls : List AgentBudget.Call) (b : AgentBudget.Budget),\n  b.spent ≤ b.limit → (List.foldl AgentBudget.step b calls).spent ≤ (List.foldl AgentBudget.step b calls).limit",
+   "axioms": [
+    "Quot.sound",
+    "propext"
+   ]
+  }
+ ]
+}

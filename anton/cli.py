@@ -4,8 +4,10 @@
   anton new llm   ./escrow "An escrow that releases to the agent only after ..."
   anton prove ./risk_vault       fill the open proofs, check everything, write back the proofs that hold
   anton check ./risk_vault       check only; no file is changed
+  anton evidence make RUN OUT    export a finished run for Crust (docs/evidence.md)
+  anton evidence check OUT       check that export again with the Lean on this machine
 
-prove and check exit with 0 when every property is proved, 1 when some are not, and 2 when there is no verdict.
+prove, check and evidence exit with 0 when every property is proved, 1 when some are not, and 2 when there is no verdict.
 They use the prover set by LEAN_PROVER_URL and LEAN_PROVER_API_KEY, or LEAN_PROVER_LOCAL_URL.
 """
 
@@ -16,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import codegen, engine, prover as prover_mod
+from . import codegen, engine, evidence, prover as prover_mod
 from .specparse import parse_properties
 
 SKIP = {".lake", ".git", "target", "node_modules"}
@@ -69,6 +71,18 @@ def cmd_run(a: argparse.Namespace) -> int:
     return 0 if res["summary"]["all_proved"] else 1
 
 
+def cmd_evidence(a: argparse.Namespace) -> int:
+    try:
+        data, wrong = (evidence.make(Path(a.run), Path(a.out)), []) if a.action == "make" else evidence.check(Path(a.out), a.lean)
+    except evidence.EvidenceError as e:
+        print(f"no result: {e}", file=sys.stderr)
+        return 2
+    print(evidence.show(data))
+    if a.action == "check":
+        print("\nChecked again with Lean here: " + ("the same" if not wrong else "DIFFERENT\n  " + "\n  ".join(wrong)))
+    return 1 if wrong or any(o["verdict"] != "proved" for r in data["rows"] for o in r["obligations"]) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="anton", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(required=True)
@@ -86,6 +100,14 @@ def main(argv: list[str] | None = None) -> int:
         c = sub.add_parser(name, help=text)
         c.add_argument("path", help="a Lean file, or a project folder")
         c.set_defaults(fn=cmd_run, prove=prove)
+    e = sub.add_parser("evidence", help="hand a finished run to Crust, or check such evidence").add_subparsers(dest="action", required=True)
+    m = e.add_parser("make", help="export a run")
+    m.add_argument("run", help="a folder with run.json and the Lean files as they were sent in")
+    c = e.add_parser("check", help="check an export with Lean on this machine")
+    c.add_argument("--lean", help="the Lean program to use (default: lean)")
+    for p in (m, c):
+        p.add_argument("out", help="the folder of the export")
+        p.set_defaults(fn=cmd_evidence)
     a = ap.parse_args(argv)
     return a.fn(a)
 

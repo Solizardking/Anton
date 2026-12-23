@@ -54,7 +54,7 @@ anton check ./risk_vault          # check only, no file is changed
 | `examples/risk_gate` | The same idea in hardware: Verilog with 7 proofs |
 | `examples/clawd_paper` | The theorems in the [CLAWD paper](docs/CLAWD_PAPER.md) |
 
-More: [contributing](CONTRIBUTING.md) · [the local proof lab](docs/crust-proof-agent.md) · [SolanaOS](docs/SOLANAOS.md) · [security](SECURITY.md) · [releasing](docs/PUBLICATION-CHECKLIST.md)
+More: [contributing](CONTRIBUTING.md) · [the local proof lab](docs/crust-proof-agent.md) · [evidence for Crust](docs/evidence.md) · [SolanaOS](docs/SOLANAOS.md) · [security](SECURITY.md) · [releasing](docs/PUBLICATION-CHECKLIST.md)
 
 `docker compose up --build` runs the whole thing in one container.
 
