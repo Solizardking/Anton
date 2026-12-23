@@ -48,6 +48,16 @@ There is no total and no overall verdict. A proved model does not make the progr
 
 The agent budget comes with a Lean model and two rules about that model, so you can run it straight away. The others have no model yet. All six are unaudited examples.
 
+## The research page
+
+**Research** in the web app covers both projects: what is proved, who can repeat it and what is missing. Every number on it comes from `scripts/research.py`, which asks Lean about every Lean file in Crust and in Anton's examples, and has Crust prove its six devnet programs again. The one result it only copies is marked as such.
+
+```bash
+python3 scripts/research.py --crust ../crust --lean "$(command -v lean)"
+```
+
+It takes about a minute and writes `frontend/src/assets/research.json`. Programs and models are counted apart. Which model belongs to which program is written down in the script by a person.
+
 ## What it does not tell you
 
 - Whether the model matches a program. A person has to judge that.
@@ -57,4 +67,4 @@ The agent budget comes with a Lean model and two rules about that model, so you 
 ## Next
 
 1. Crust's checks for a program you wrote yourself. That needs a place to run Crust, so today only the examples have a result.
-2. One page that shows what is proved, what can be repeated and what is missing in both projects.
+2. A check for Lean files that import other files, so the research page can cover them.

@@ -1,0 +1,673 @@
+{
+ "checked_on": "2026-12-23",
+ "crust": {
+  "repo": "Solizardking/Crust",
+  "commit": "6316dd37318fe09f9ffb3575a16810f92bfe52e0"
+ },
+ "lean": "4.36.0",
+ "programs": [
+  {
+   "id": "agent_budget",
+   "title": "Agent budget",
+   "about": "An AI agent can never spend past the limit its owner set.",
+   "project": "Crust",
+   "source": "examples/programs/agent_budget.crust",
+   "on_devnet": false,
+   "compiled": {
+    "of": "checks",
+    "total": 10,
+    "proved": 10,
+    "sha256": "2afa17716abdbae65e11837737a7a600998a3e5eb9177a9b37d283e5fcdcb02a",
+    "repeated": true
+   },
+   "models": [
+    "Crust:examples/evidence-set/AgentBudget.lean"
+   ]
+  },
+  {
+   "id": "escrow",
+   "title": "SOL escrow",
+   "about": "A buyer's SOL goes to the seller or back to the buyer.",
+   "project": "Crust",
+   "source": "examples/programs/escrow.crust",
+   "on_devnet": false,
+   "compiled": {
+    "of": "checks",
+    "total": 10,
+    "proved": 10,
+    "sha256": "aacebb059cda6cd4d13a85b437a0293675965faa6c5ae3b7f3d311450a95a7f1",
+    "repeated": true
+   },
+   "models": []
+  },
+  {
+   "id": "token_escrow",
+   "title": "Token escrow",
+   "about": "The same for USDC and other SPL tokens.",
+   "project": "Crust",
+   "source": "examples/programs/token_escrow.crust",
+   "on_devnet": false,
+   "compiled": {
+    "of": "checks",
+    "total": 9,
+    "proved": 9,
+    "sha256": "85e650ff7d3f48bbc17cfc4568504a1fa2d4f8185cb2367765f28dcccca55ea6",
+    "repeated": true
+   },
+   "models": []
+  },
+  {
+   "id": "key_vault",
+   "title": "Key vault",
+   "about": "A record of a wallet's post-quantum key set, where no epoch works twice.",
+   "project": "Crust",
+   "source": "examples/programs/key_vault.crust",
+   "on_devnet": false,
+   "compiled": {
+    "of": "checks",
+    "total": 7,
+    "proved": 7,
+    "sha256": "b1216e9930681659a47f0e6e5c4f80c908af3d84cf701ceb592bc49baa773142",
+    "repeated": true
+   },
+   "models": []
+  },
+  {
+   "id": "swap_pool",
+   "title": "Swap pool",
+   "about": "The accounting of a swap pool. It holds no tokens.",
+   "project": "Crust",
+   "source": "examples/programs/swap_pool.crust",
+   "on_devnet": false,
+   "compiled": {
+    "of": "checks",
+    "total": 6,
+    "proved": 6,
+    "sha256": "cd5eb684ff70a2aa3ef6029e91ed465a6b5325bfddcdb3a442a109f4850bd26f",
+    "repeated": true
+   },
+   "models": []
+  },
+  {
+   "id": "launch_curve",
+   "title": "Launch curve",
+   "about": "A token launchpad with a bonding curve.",
+   "project": "Crust",
+   "source": "examples/programs/launch_curve.crust",
+   "on_devnet": false,
+   "compiled": {
+    "of": "checks",
+    "total": 36,
+    "proved": 36,
+    "sha256": "1ed8c0f72946df2f5ccd2a260b47e4f81ead73adb482b070ac0dca237398ab05",
+    "repeated": true
+   },
+   "models": []
+  },
+  {
+   "id": "hello",
+   "title": "hello",
+   "about": "Logs exactly \"Hello, world!\", succeeds and changes nothing.",
+   "project": "Crust",
+   "source": "verify/programs.py",
+   "on_devnet": true,
+   "compiled": {
+    "of": "specification",
+    "total": 1,
+    "proved": 1,
+    "sha256": "9cf7449e3e766305556fabbacfc8195fdb675dc4772fadf0d650692a7941b97d",
+    "repeated": true
+   },
+   "models": []
+  },
+  {
+   "id": "counter",
+   "title": "counter",
+   "about": "Adds one, or rejects a bad account and u64 overflow.",
+   "project": "Crust",
+   "source": "verify/programs.py",
+   "on_devnet": true,
+   "compiled": {
+    "of": "specification",
+    "total": 1,
+    "proved": 1,
+    "sha256": "959e16ff326b1839d9f472c0848b04f34a4b0fc4d88ba6a03fd5f5bc1d38678a",
+    "repeated": true
+   },
+   "models": []
+  },
+  {
+   "id": "checked-debit",
+   "title": "checked-debit",
+   "about": "Succeeds exactly when after = before - amount without underflow.",
+   "project": "Crust",
+   "source": "verify/programs.py",
+   "on_devnet": true,
+   "compiled": {
+    "of": "specification",
+    "total": 1,
+    "proved": 1,
+    "sha256": "584fc5e5b9f58f9c58af1e13a44e0c3601194346b172a7ac8377ceb351fcd147",
+    "repeated": true
+   },
+   "models": [
+    "Crust:native/CheckedDebit.lean",
+    "Crust:native/ExactCanary.lean"
+   ]
+  },
+  {
+   "id": "finance",
+   "title": "finance",
+   "about": "Operations 9 to 14 match the integer reference; every other operation rejects.",
+   "project": "Crust",
+   "source": "verify/programs.py",
+   "on_devnet": true,
+   "compiled": {
+    "of": "specification",
+    "total": 1,
+    "proved": 1,
+    "sha256": "40322492baf5255a1369d0dcacf28712d15bd525c0a336f1494921412cabed34",
+    "repeated": true
+   },
+   "models": []
+  },
+  {
+   "id": "token",
+   "title": "token",
+   "about": "Moves the amount, conserves the total, bumps the nonce, or rejects.",
+   "project": "Crust",
+   "source": "verify/programs.py",
+   "on_devnet": true,
+   "compiled": {
+    "of": "specification",
+    "total": 1,
+    "proved": 1,
+    "sha256": "3dcd429c04de41885be6747ee3b79aa0c55a5a2dd14e0aae2d3753dea1f20793",
+    "repeated": true
+   },
+   "models": [
+    "Crust:CrustToken.lean",
+    "Crust:native/Ctc1ByteModel.lean",
+    "Crust:native/Ctc1Refine.lean"
+   ]
+  },
+  {
+   "id": "draft-amm",
+   "title": "draft-amm",
+   "about": "Init and both swaps follow the pool formula exactly, with 128-bit quotes and checked reserves.",
+   "project": "Crust",
+   "source": "verify/programs.py",
+   "on_devnet": true,
+   "compiled": {
+    "of": "specification",
+    "total": 1,
+    "proved": 1,
+    "sha256": "c30498e7d726846a1e931466e968a7621089cec0ffe44e4b5df8890a5612f56c",
+    "repeated": true
+   },
+   "models": [
+    "Crust:native/DraftAmm.lean"
+   ]
+  },
+  {
+   "id": "finance-14",
+   "title": "Native finance",
+   "about": "Fourteen financial operations in one program.",
+   "project": "Crust",
+   "source": "verify/receipts/finance-proofs.json",
+   "on_devnet": false,
+   "compiled": {
+    "of": "operations",
+    "total": 14,
+    "proved": 2,
+    "sha256": "ebf25f9bc57e8c9a041debb11b0ed428e2e4cecd97845fa6d37bd2cd8bde36b7",
+    "repeated": false
+   },
+   "models": [
+    "Crust:native/FinanceFast.lean"
+   ]
+  },
+  {
+   "id": "risk_vault",
+   "title": "Trading vault",
+   "about": "A Solana vault with 11 rules, written in Rust.",
+   "project": "Anton",
+   "source": "examples/risk_vault/src/lib.rs",
+   "on_devnet": false,
+   "compiled": null,
+   "models": [
+    "Anton:examples/risk_vault/proofs/Vault.lean"
+   ]
+  },
+  {
+   "id": "risk_gate",
+   "title": "Risk gate",
+   "about": "The same idea in hardware, written in Verilog.",
+   "project": "Anton",
+   "source": "examples/risk_gate/risk_gate.sv",
+   "on_devnet": false,
+   "compiled": null,
+   "models": [
+    "Anton:examples/risk_gate/proofs/RiskGate.lean"
+   ]
+  }
+ ],
+ "lean_files": [
+  {
+   "id": "Anton:examples/clawd_paper/proofs/Paper.lean",
+   "project": "Anton",
+   "path": "examples/clawd_paper/proofs/Paper.lean",
+   "sha256": "634c383c4af020134d559dab9ff6e5160ee9d2db6176a8dff8359c3b28ca7411",
+   "theorems": 13,
+   "proved": 13,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Anton:examples/risk_gate/proofs/RiskGate.lean",
+   "project": "Anton",
+   "path": "examples/risk_gate/proofs/RiskGate.lean",
+   "sha256": "6cf3dc244df07f7872bc5767fa071b9a985af415c375751c1c0b014c47d66e26",
+   "theorems": 8,
+   "proved": 8,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Anton:examples/risk_vault/proofs/Vault.lean",
+   "project": "Anton",
+   "path": "examples/risk_vault/proofs/Vault.lean",
+   "sha256": "a3fb29afd60143ecac2d99187df5f60e3611c5e7ce82a6e062a67ad79486f007",
+   "theorems": 16,
+   "proved": 16,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:CrustToken.lean",
+   "project": "Crust",
+   "path": "CrustToken.lean",
+   "sha256": "336bb4e8a3f66860bad254cbc94644af6d0a20a5950be2295d033e067ad3c676",
+   "theorems": 8,
+   "proved": 0,
+   "reasons": [
+    "not checked: the file uses import Lean, so its text can mean something else"
+   ],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:PqShield.lean",
+   "project": "Crust",
+   "path": "PqShield.lean",
+   "sha256": "c139002fc98f22f1915d38222d9c55ffc1a8fb7ba6cecc1bb8e623ec9b6ec964",
+   "theorems": 5,
+   "proved": 5,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:Protection.lean",
+   "project": "Crust",
+   "path": "Protection.lean",
+   "sha256": "54dd57b81fc92bf302481d9d5d6792cccb877d49ee0fd1e9a34fa079bb6a6be9",
+   "theorems": 6,
+   "proved": 6,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:Receipt.lean",
+   "project": "Crust",
+   "path": "Receipt.lean",
+   "sha256": "cf36f625b827059c8fd7f31d14f2553020d4b20e201b4aaedd150240bfe6ba35",
+   "theorems": 1,
+   "proved": 1,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:Targets.lean",
+   "project": "Crust",
+   "path": "Targets.lean",
+   "sha256": "87c45e0702873a505ae4811f52f370921b788d1a19f2e8481229a8cba23c626b",
+   "theorems": 6,
+   "proved": 6,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:Transition.lean",
+   "project": "Crust",
+   "path": "Transition.lean",
+   "sha256": "033526b6410cda0739904af6d933426457f1d07d6d811724283cc3db11c2cc5a",
+   "theorems": 2,
+   "proved": 2,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:alpha/Transition.lean",
+   "project": "Crust",
+   "path": "alpha/Transition.lean",
+   "sha256": "670cceeeb5f8a9b9cc0c2541662d24b307b7144fbacb99907158219eee904cf1",
+   "theorems": 3,
+   "proved": 3,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:conformance/conservation/Conservation.lean",
+   "project": "Crust",
+   "path": "conformance/conservation/Conservation.lean",
+   "sha256": "9a7284bbea5ceed59975a236b8bfa87cc7d81488d969c6da4696ee33e33644bc",
+   "theorems": 3,
+   "proved": 3,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:conformance/nat_equality/Expansion.lean",
+   "project": "Crust",
+   "path": "conformance/nat_equality/Expansion.lean",
+   "sha256": "dbb568933d8020ce5201063a6ec77b8c36dd01c72b2535f976400ad39499589f",
+   "theorems": 10,
+   "proved": 10,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:examples/crypto-notes/svm-hybrid-pq-authorization/lean/SvmHybrid.lean",
+   "project": "Crust",
+   "path": "examples/crypto-notes/svm-hybrid-pq-authorization/lean/SvmHybrid.lean",
+   "sha256": "3f3ec016f7143d55593f1abda602a45ce30d34a52147b220580ba07076ac489e",
+   "theorems": 8,
+   "proved": 8,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:examples/crypto-notes/svm-hybrid-pq-authorization/lean/SvmPqGate.lean",
+   "project": "Crust",
+   "path": "examples/crypto-notes/svm-hybrid-pq-authorization/lean/SvmPqGate.lean",
+   "sha256": "ba1fe008429feec2bd4d9eeed6fb48e20cb1a32c8e6e8b5f6a7e829257e7ef4e",
+   "theorems": 14,
+   "proved": 14,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:examples/evidence-set/AgentBudget.lean",
+   "project": "Crust",
+   "path": "examples/evidence-set/AgentBudget.lean",
+   "sha256": "9d4e46e4a904e99fee7b6b0eedba83d1a6889378f983996fe18c807d9d4fe0db",
+   "theorems": 2,
+   "proved": 2,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:lean/Once.lean",
+   "project": "Crust",
+   "path": "lean/Once.lean",
+   "sha256": "9b3f02b02d9f00b63e26f8cc924aaf5df0fdae038c8decd319403bd065c1aa8d",
+   "theorems": 5,
+   "proved": 5,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/AmmModel.lean",
+   "project": "Crust",
+   "path": "native/AmmModel.lean",
+   "sha256": "957c3fbc0b8a16908f5c3397bf3c126aa1749aa4992f87eea0905d22a2362b22",
+   "theorems": 3,
+   "proved": 3,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/AntonByteModel.lean",
+   "project": "Crust",
+   "path": "native/AntonByteModel.lean",
+   "sha256": "9e65dd348902738905ac96be26d57cab6832b80804c0c6ac368bc14cad2119c5",
+   "theorems": 3,
+   "proved": 0,
+   "reasons": [
+    "not checked here: it imports AntonTrade, and this checker takes one file at a time"
+   ],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/AntonTrade.lean",
+   "project": "Crust",
+   "path": "native/AntonTrade.lean",
+   "sha256": "34e39d8cb96c00086d34c20e02104f5f963bc3b23d446599f7c7de0a6d3f4cb7",
+   "theorems": 4,
+   "proved": 4,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/CIntModel.lean",
+   "project": "Crust",
+   "path": "native/CIntModel.lean",
+   "sha256": "99d0603921dc90c604181b36680e0b4171a0464890641580d95223d803ff905c",
+   "theorems": 25,
+   "proved": 25,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/CheckedDebit.lean",
+   "project": "Crust",
+   "path": "native/CheckedDebit.lean",
+   "sha256": "8ecca6cb7e6dac2537a246050044cb335aa655063e00139660e771c1745ffc97",
+   "theorems": 4,
+   "proved": 4,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/Ctc1ByteModel.lean",
+   "project": "Crust",
+   "path": "native/Ctc1ByteModel.lean",
+   "sha256": "ca0ed3c27ad0f69f66e48934cdb9fbd32036391f7cacac46cd02ed8e4a2ff08a",
+   "theorems": 1,
+   "proved": 0,
+   "reasons": [
+    "not checked here: it imports CrustToken, and this checker takes one file at a time"
+   ],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/Ctc1Refine.lean",
+   "project": "Crust",
+   "path": "native/Ctc1Refine.lean",
+   "sha256": "96ea7fc5a83b50fcab179772bcb17fccca6c1a7edf74cf452b94f0b27e8f7e55",
+   "theorems": 16,
+   "proved": 0,
+   "reasons": [
+    "not checked here: it imports Ctc1ByteModel, and this checker takes one file at a time"
+   ],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/DraftAmm.lean",
+   "project": "Crust",
+   "path": "native/DraftAmm.lean",
+   "sha256": "30704d13b9fe90903ccbf8213d23d25c4c24866e8e7edf238d14158c8097a094",
+   "theorems": 7,
+   "proved": 7,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/ExactCanary.lean",
+   "project": "Crust",
+   "path": "native/ExactCanary.lean",
+   "sha256": "fdc924e8bd54fc1c4e55ec45eb0a534fe11dc20b84596cc63fe708d21896fe76",
+   "theorems": 23,
+   "proved": 23,
+   "reasons": [],
+   "bytes_of": "584fc5e5b9f58f9c58af1e13a44e0c3601194346b172a7ac8377ceb351fcd147"
+  },
+  {
+   "id": "Crust:native/FinanceFast.lean",
+   "project": "Crust",
+   "path": "native/FinanceFast.lean",
+   "sha256": "acdf2dece63a88efaabf3a94dc3e8ef46289395bef1401876dd547e33e92a479",
+   "theorems": 24,
+   "proved": 24,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/LifecycleSupply.lean",
+   "project": "Crust",
+   "path": "native/LifecycleSupply.lean",
+   "sha256": "3c597e217ae33b282c91de4caa75ebeb943a0c182563dd3d522ea3971b2f9580",
+   "theorems": 12,
+   "proved": 12,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/PaymentPolicy.lean",
+   "project": "Crust",
+   "path": "native/PaymentPolicy.lean",
+   "sha256": "81abc858a0358e51387704944acda9c74f75396c17f5fb4855082070294f95cc",
+   "theorems": 4,
+   "proved": 4,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/PayoutSplit.lean",
+   "project": "Crust",
+   "path": "native/PayoutSplit.lean",
+   "sha256": "708dad0c6b6f4ce2117fe14a38d1758ea9460c568a508e09bac8436f42da4c6d",
+   "theorems": 13,
+   "proved": 13,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/RaydiumQuote.lean",
+   "project": "Crust",
+   "path": "native/RaydiumQuote.lean",
+   "sha256": "eb61260625491d9e71c06e0e8912a8ef0fc45d77d0a21ab1f384821364166aeb",
+   "theorems": 26,
+   "proved": 26,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/RiseMargin.lean",
+   "project": "Crust",
+   "path": "native/RiseMargin.lean",
+   "sha256": "563322221b72decd24cde34e63cf8eb5353fa56e4ed840845160513eb97c6424",
+   "theorems": 19,
+   "proved": 19,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/SupplyGuards.lean",
+   "project": "Crust",
+   "path": "native/SupplyGuards.lean",
+   "sha256": "ee3df872761f16376b8cded557c68af7b5602f417a783b61a5a84b0ce80058a8",
+   "theorems": 3,
+   "proved": 0,
+   "reasons": [
+    "not checked: the file uses import Lean, so its text can mean something else"
+   ],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/SwapRoute.lean",
+   "project": "Crust",
+   "path": "native/SwapRoute.lean",
+   "sha256": "6ef2e08d1a847996ea5fed7171a83125fca0046d4a8ad8a22142de43a6b10c98",
+   "theorems": 26,
+   "proved": 26,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/TokenLifecycle.lean",
+   "project": "Crust",
+   "path": "native/TokenLifecycle.lean",
+   "sha256": "9a5375259c3b7afdec209a53ef85f55e3171673697c97ef6fdf67afbdee976aa",
+   "theorems": 4,
+   "proved": 4,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/TokenSupply.lean",
+   "project": "Crust",
+   "path": "native/TokenSupply.lean",
+   "sha256": "c38a2a273f1682d2dd666549b645a03b028e0381c2f0c2b31ee0b034d23492a9",
+   "theorems": 2,
+   "proved": 0,
+   "reasons": [
+    "not checked: the file uses import Lean, so its text can mean something else"
+   ],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/VaultCandidate.lean",
+   "project": "Crust",
+   "path": "native/VaultCandidate.lean",
+   "sha256": "2cd0d74ef3bad9399c2345da2869bc44cfdad4cae78bfa9969483ab9ebb4ae72",
+   "theorems": 5,
+   "proved": 5,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/WalletArithmetic.lean",
+   "project": "Crust",
+   "path": "native/WalletArithmetic.lean",
+   "sha256": "272b1e5beb4903e7f006b54be3ad14a5afcbf9d793beb43dbf4ddc5cd7c7fc8e",
+   "theorems": 3,
+   "proved": 3,
+   "reasons": [],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/WalletArtifact.lean",
+   "project": "Crust",
+   "path": "native/WalletArtifact.lean",
+   "sha256": "2d96a60da2abbf919d1cdb13d0a2c672eb9e9140b6db0686caea53969f1379a0",
+   "theorems": 2,
+   "proved": 0,
+   "reasons": [
+    "not checked here: it imports WalletArithmetic, and this checker takes one file at a time"
+   ],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/X402Release.lean",
+   "project": "Crust",
+   "path": "native/X402Release.lean",
+   "sha256": "549ff97635e184f588afa6d2149f7582ae7c5d5b3dc06d84cfec21857e02a1d7",
+   "theorems": 3,
+   "proved": 0,
+   "reasons": [
+    "not checked here: it imports X402Settlement, and this checker takes one file at a time"
+   ],
+   "bytes_of": null
+  },
+  {
+   "id": "Crust:native/X402Settlement.lean",
+   "project": "Crust",
+   "path": "native/X402Settlement.lean",
+   "sha256": "9453ae952dee6204ca6125fdec9c01ae8c3b855aa651110ae42a9fde55685184",
+   "theorems": 26,
+   "proved": 26,
+   "reasons": [],
+   "bytes_of": null
+  }
+ ]
+}
