@@ -53,7 +53,7 @@ verified program and no verification result covers it.
 (Solana / EVM / Rust / Lean), the six-step workflow (survey → draft spec → approve spec → prove →
 re-verify → report), live service status for our prover surfaces (prove/prover/lean.clawdcompute.us,
 from `/api/prover` + `/api/health`), an ACU pricing summary, projects, and run history from run records.
-`/new` is a six-step verify flow — source (Son of Anton preset, template starter, risk_vault codegen, or
+`/new` is a six-step verify flow — source (Anton preset, template starter, risk_vault codegen, or
 upload) → spec (edit, template draft via `POST /bundles/{id}/draft-spec`, approval gate) → secret scan →
 ACU estimate (stages, per-property budgets, prover-first savings) → run (**our prover first** via
 `POST /bundles/{id}/prover-first`, per-file holes/closed/remaining; the gated Aristotle lane is optional
@@ -61,7 +61,7 @@ and secondary) → results (own-prover report, downloadable). `/pricing` is the 
 SVM settlement explainer. Report generation is a metered stage: `POST /projects/{id}/report` and
 `POST /bundles/{id}/report` assemble a downloadable markdown/JSON report (run record + property table +
 recheck for projects; scan + spec approval + prover-first + estimate for bundles) and store it.
-The **Son of Anton preset** (`GET /api/presets/son-of-anton`, `POST /api/presets/son-of-anton/bundle`)
+The **Anton preset** (`GET /api/presets/son-of-anton`, `POST /api/presets/son-of-anton/bundle`)
 loads the real program — `son_of_anton_program` @ 6739080, single-file `lib.rs` (219 lines, Anchor
 0.30.1) — with the 2026-12-05 assessment's property list (P0–P4, P1b, P6–P9; P5/P10 crossed out) and is
 labelled **"assessment: verify with conditions"**: `execute_trade` moves no funds (DEX CPI is a stub)
@@ -103,6 +103,7 @@ The UI uses Dynamic (email OTP + EVM / Solana / Bitcoin wallets) and sends the D
 | --- | --- | --- |
 | `ARISTOTLE_MODE` | `mock` | `mock` (no network) or `live` (real Aristotle through aristotlelib). |
 | `ARISTOTLE_API_KEY` | unset | Live mode only. Read by aristotlelib inside the server; if unset the SDK's own credentials store (from `aristotle login`) is used. |
+| `ARISTOTLE_OPERATORS` | empty | Comma-separated Dynamic user ids that can see every project and start live Aristotle runs. Empty means nobody. |
 | `ARISTOTLE_DEFAULT_CAP_CREDITS` | `300` | Cap pre-filled in the UI. |
 | `ARISTOTLE_MAX_CAP_CREDITS` | `5000` | Server refuses any cap above this. |
 | `ARISTOTLE_CAP_POLL_SECONDS` | `15` | How often the cap watcher reads the balance. |
@@ -125,7 +126,7 @@ The UI uses Dynamic (email OTP + EVM / Solana / Bitcoin wallets) and sends the D
 | `POST /projects/{id}/cancel` | Cancels the running task. |
 | `POST /codegen` | VaultParams → risk_vault crate; runs the cargo gate if cargo is installed; returns SPEC, PROMPT, parsed `aristotle.toml`, scan. |
 | `POST /bundles/upload` | Upload a C/Rust/Verilog folder (multipart, relative paths). |
-| `GET /bundles/{id}`, `PUT /bundles/{id}/spec`, `PUT /bundles/{id}/prompt`, `POST /bundles/{id}/scan` | Inspect, edit (rescans), rescan. |
+| `GET /bundles/{id}`, `PUT /bundles/{id}/spec`, `PUT /bundles/{id}/prompt`, `POST /bundles/{id}/scan`, `DELETE /bundles/{id}` | Inspect, edit (rescans), rescan, delete. |
 | `POST /runs/submit/prepare` → `POST /runs/submit` | Billed. Prepare returns the confirm summary + one-time token; submit needs that token. |
 | `POST /runs/continue/prepare` → `POST /runs/continue` | Billed follow-up task on an existing project, same gate. |
 | `GET /runs/watchers` | Cap watchers and an audit list of billed actions taken through this server. |
@@ -137,6 +138,10 @@ The UI uses Dynamic (email OTP + EVM / Solana / Bitcoin wallets) and sends the D
 
 ### Safety model (enforced server-side, covered by `tests/`)
 
+- **Your work is yours.** A signed-in user can reach only their own bundles, runs and reports. Another user's id
+  answers 404. In live mode only an operator (`ARISTOTLE_OPERATORS`) can start, continue, answer or cancel a run.
+- **Limits.** Per user: 30 new bundles and 10 prover runs an hour, 100 bundles and 200 MB stored.
+- **Simulated means simulated.** In mock mode every status and report says SIMULATED, and none counts as a pass.
 - **Confirm before spend.** Submit and continue are two-step. `prepare` checks the bundle and returns a summary
   (project, scope, cap, estimated max spend, balance before/after, exact prompt, file list + content hash) and a
   random one-time token bound to the SHA-256 of that exact payload, including the bundle's content hash. The
@@ -167,7 +172,7 @@ The UI uses Dynamic (email OTP + EVM / Solana / Bitcoin wallets) and sends the D
 - **402 stops everything.** A 402 from Aristotle is returned to the UI as-is, nothing retries or pays, and all
   billed actions are refused (HTTP 423) until the server restarts.
 - **Spec approval before submit (Phase 1).** When a bundle has a SPEC.md, submit prepare is blocked (409) until the current spec is approved; the approval's spec_hash is bound into the one-time confirmation token. Per-property budgets are validated (known properties only, sum <= cap); a budget-stopped property is UNRESOLVED / no verdict, never a pass.
-- **Independent re-check (Phase 2).** Downloaded Lean artifacts can be re-checked locally (hole scan, Lean kernel on a temp copy, `#print axioms` audit). Recheck confirms or flags PROVED properties only and is reported as-is, including when unavailable.
+- **Independent re-check (Phase 2).** Downloaded Lean artifacts can be re-checked locally (hole scan, Lean kernel on a temp copy, `#print axioms` audit for every theorem). Sources that can run code while Lean checks them are not run. Recheck confirms or flags PROVED properties only and is reported as-is, including when unavailable.
 - **Mock by default.** Tests replace Aristotle with an in-memory gateway or a fake `aristotlelib` and block
   non-local sockets.
 

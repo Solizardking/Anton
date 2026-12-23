@@ -92,8 +92,9 @@ export default function ProjectPage({ health }: { health: Health | null }) {
   return (
     <section>
       <h2>{d.project.name ?? d.project.project_id}</h2>
-      <p className="small muted"><code>{d.project.project_id}</code> · <a href={d.project.web_url} target="_blank" rel="noreferrer">open in Aristotle</a></p>
+      <p className="small muted"><code>{d.project.project_id}</code>{!d.simulated && <> · <a href={d.project.web_url} target="_blank" rel="noreferrer">open in Aristotle</a></>}</p>
       <ErrorBox error={err} />
+      {d.simulated && <div className="banner warn"><b>Simulated run.</b> Nothing here was verified. This server is in demo mode, and the statuses below are sample data.</div>}
       <RunBanner run={d.run} />
       {live && <p className="small">Live: {live}</p>}
       {d.run.running && <button className="danger" onClick={cancel}>Cancel run</button>}
@@ -121,11 +122,11 @@ export default function ProjectPage({ health }: { health: Health | null }) {
         </div>
       ))}
 
-      <h3>Independent re-verification (Son of Anton, Phase 2)</h3>
-      <p className="small muted">Re-checks the Lean artifacts locally (hole scan, Lean kernel, axiom audit).
+      <h3>Independent re-check</h3>
+      <p className="small muted">Re-checks the Lean artifacts on this server, when Lean is installed there (hole scan, Lean kernel, axiom audit).
         It can confirm or flag a PROVED property — it never upgrades a non-PROVED one.</p>
       <button disabled={busy} onClick={async () => { setBusy(true); try { setRecheck(await api.reverify(id)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>
-        Re-verify locally
+        Re-check
       </button>
       {(recheck ?? d.recheck) && (
         <div className="small">
@@ -142,7 +143,7 @@ export default function ProjectPage({ health }: { health: Health | null }) {
       <button disabled={busy} onClick={async () => { setBusy(true); try { setProjReport(await api.projectReport(id)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>
         Generate report
       </button>
-      {projReport && <ReportView report={projReport} filename={`son-of-anton-report-${id}.md`} />}
+      {projReport && <ReportView report={projReport} filename={`anton-report-${id}.md`} />}
 
       <h3>Artifacts</h3>
       {d.artifacts.length === 0 ? <p className="muted">None listed.</p> : <ul className="small">{d.artifacts.map((a) => <li key={a}><code>{a}</code></li>)}</ul>}

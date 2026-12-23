@@ -1,6 +1,13 @@
-from conftest import make_vault, submit_payload
+import pytest
+from conftest import TEST_DYNAMIC_SUB, make_vault, submit_payload
 
 from aristotle_api.confirm import ConfirmationError, ConfirmationStore
+
+
+@pytest.fixture(autouse=True)
+def _as_operator(settings):
+    """These tests act as the owner. What everyone else may do is in test_access.py."""
+    settings.operators = frozenset({TEST_DYNAMIC_SUB})
 
 
 def _prepare(client, payload):

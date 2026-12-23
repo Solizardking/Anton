@@ -53,6 +53,13 @@ class Settings:
     )
     dynamic_jwks: dict[str, Any] | None = None  # test fixture; skips the network JWKS fetch
     service_secret: str | None = None  # Ergo shared secret; never logged or returned
+    # Dynamic user ids that may see every project and, in live mode, spend credits. Empty = nobody.
+    operators: frozenset[str] = frozenset()
+    max_bundles_per_user: int = 100
+    max_bundle_bytes_per_user: int = 200 * 1024 * 1024
+    max_prover_files: int = 20  # Lean files with holes sent to our prover in one request
+    bundles_per_hour: int = 30
+    prover_runs_per_hour: int = 10
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -76,6 +83,7 @@ class Settings:
             aws_region=(os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "").strip() or None,
             dynamic_environment_id=(os.environ.get("DYNAMIC_ENVIRONMENT_ID") or DEFAULT_DYNAMIC_ENVIRONMENT_ID).strip(),
             service_secret=(os.environ.get("ARISTOTLE_SERVICE_SECRET") or "").strip() or None,
+            operators=frozenset(u.strip() for u in os.environ.get("ARISTOTLE_OPERATORS", "").split(",") if u.strip()),
         )
         env_id = s.dynamic_environment_id
         s.dynamic_issuer = (os.environ.get("DYNAMIC_ISSUER") or f"app.dynamicauth.com/{env_id}").strip()

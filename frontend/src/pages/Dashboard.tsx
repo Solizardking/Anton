@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, fmtCredits, type Balance, type Health, type PricingInfo, type ProjectRow, type ProverStatus, type RunRecord } from "../api";
 import { ErrorBox, StatusBadge } from "../components";
 
-const HOW = ["Survey", "Draft spec", "Approve spec", "Prove (our prover first)", "Re-verify locally", "Report"];
+const HOW = ["Survey", "Draft spec", "Approve spec", "Prove (our prover first)", "Re-check", "Report"];
 
 export default function Dashboard({ health }: { health: Health | null }) {
   const [projects, setProjects] = useState<ProjectRow[] | null>(null);
@@ -26,22 +26,16 @@ export default function Dashboard({ health }: { health: Health | null }) {
   const surfaces = prover?.surfaces ?? health?.prover_surfaces ?? {};
   return (
     <section>
-      <figure className="dash-hero">
-        <img src="/son-of-anton.jpg" alt="A dark server room; a rack reads SON OF ANTON beside a holographic shark" />
-        <figcaption>
-          <span>The project's paper and manifesto live on <Link to="/paper">The Paper</Link> page.</span>
-        </figcaption>
-      </figure>
-      <h2>Son of Anton — formal verification</h2>
+      <h1>Dash<span>board</span></h1>
       <p>
-        Son of Anton formally verifies <b>Solana</b> programs, <b>EVM</b> contracts, <b>Rust</b> code and{" "}
+        Anton checks <b>Solana</b> programs, <b>EVM</b> contracts, <b>Rust</b> code and{" "}
         <b>Lean</b> lemmas. The proving side is Lean: our own DeepSeek-Prover-V2-7B prover runs first,
-        the Lean kernel re-checks every result locally, and the Aristotle/Harmonic lane is an optional,
+        its Lean checker decides what counts as proved, and the Aristotle/Harmonic lane is an optional,
         separately-gated escalation for what our prover cannot close — never the default.
       </p>
       <ol className="steps">{HOW.map((s, i) => <li key={s}>{i + 1}. {s}</li>)}</ol>
       {health?.mode === "mock" && (
-        <div className="banner info">Mock mode: the Aristotle lane is an in-memory mock — nothing reaches
+        <div className="banner info">Demo mode: results in the Aristotle lane are sample data. Nothing is verified there, nothing reaches
           Harmonic and no credits move. Our own prover lane is {prover?.backend ? `configured (${prover.backend})` : "not configured"}.</div>
       )}
       <div className="cards">
@@ -71,7 +65,7 @@ export default function Dashboard({ health }: { health: Health | null }) {
         </div>
         <div className="card">
           <div className="muted small">Pricing (ACU)</div>
-          <div>{pricing ? `1 ACU = $${pricing.acu_usd}` : "…"}</div>
+          <div>{pricing ? `1 ACU = $${pricing.acu_usd.toFixed(2)}` : "…"}</div>
           <div className="muted small">
             {pricing && <>Spec drafting, small project: {pricing.anchors.spec_drafting_small_project_acu[0]}–{pricing.anchors.spec_drafting_small_project_acu[1]} ACU ·
               proving 10 ERC20 properties: {pricing.anchors.erc20_10_properties_proof_search_acu[0]}–{pricing.anchors.erc20_10_properties_proof_search_acu[1]} ACU. </>}

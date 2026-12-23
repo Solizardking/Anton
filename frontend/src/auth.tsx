@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { connectAndVerifyWithWalletProvider } from "@dynamic-labs-sdk/client";
 import { createWaasWalletAccounts, getChainsMissingWaasWalletAccounts } from "@dynamic-labs-sdk/client/waas";
 import {
@@ -25,60 +25,65 @@ export function WaasBootstrap() {
   return null;
 }
 
-export function Login() {
+export function Login({ ready }: { ready: boolean }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
   const { mutate: sendEmailOTP, data: otpVerification, isPending: sending, error: sendErr } = useSendEmailOTP();
   const { mutate: verifyOTP, isPending: verifying, error: verifyErr } = useVerifyOTP();
   const { data: providers = [] } = useGetAvailableWalletProvidersData();
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, []);
 
-  const fail = err || (sendErr ? String((sendErr as Error).message ?? sendErr) : null)
-    || (verifyErr ? String((verifyErr as Error).message ?? verifyErr) : null);
+  const text = (e: unknown) => String((e as Error)?.message ?? e);
+  const fail = err ?? (sendErr ? text(sendErr) : verifyErr ? text(verifyErr) : null);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    if (otpVerification) verifyOTP({ otpVerification, verificationToken: code.trim() });
+    else sendEmailOTP({ email: email.trim() });
+  };
 
   return (
-    <div className="login">
-      <h1>Sign in</h1>
-      <p className="muted">Only registered users can use the Aristotle agent. Sign in with email or connect a wallet.</p>
-      {!otpVerification ? (
-        <div className="form">
-          <label>
-            Email
-            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" type="email" autoComplete="email" />
+    <div className="card login" id="sign-in">
+      <h2>Sign in</h2>
+      <form className="form" onSubmit={submit}>
+        {!otpVerification ? (
+          <label>Email
+            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" type="email" autoComplete="email" required />
           </label>
-          <button disabled={!email || sending} onClick={() => { setErr(null); sendEmailOTP({ email }); }}>
-            {sending ? "Sending…" : "Send code"}
-          </button>
-        </div>
-      ) : (
-        <div className="form">
-          <label>
-            One-time code
-            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" inputMode="numeric" />
+        ) : (
+          <label>Code we sent to {email}
+            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" inputMode="numeric" autoComplete="one-time-code" required autoFocus />
           </label>
-          <button disabled={!code || verifying} onClick={() => { setErr(null); verifyOTP({ otpVerification, verificationToken: code }); }}>
-            {verifying ? "Verifying…" : "Verify"}
-          </button>
-        </div>
+        )}
+        <button className="primary" disabled={!ready || sending || verifying}>
+          {otpVerification ? (verifying ? "Checking…" : "Sign in") : (sending ? "Sending…" : "Email me a code")}
+        </button>
+      </form>
+      {providers.length > 0 && (
+        <>
+          <p className="muted small">Or use a wallet</p>
+          <div className="row">
+            {providers.map((provider) => (
+              <button
+                key={provider.key} type="button" disabled={!ready}
+                onClick={() => {
+                  setErr(null);
+                  void connectAndVerifyWithWalletProvider({ walletProviderKey: provider.key }).catch((e) => setErr(text(e)));
+                }}
+              >
+                {provider.metadata?.displayName ?? provider.key}
+              </button>
+            ))}
+          </div>
+        </>
       )}
-      <h2>Or connect a wallet</h2>
-      <div className="row">
-        {providers.length === 0 && <p className="muted">No injected wallets detected in this browser.</p>}
-        {providers.map((provider) => (
-          <button
-            key={provider.key}
-            onClick={() => {
-              setErr(null);
-              void connectAndVerifyWithWalletProvider({ walletProviderKey: provider.key }).catch((e) => {
-                setErr(String(e?.message ?? e));
-              });
-            }}
-          >
-            {provider.metadata?.displayName ?? provider.key}
-          </button>
-        ))}
-      </div>
-      {fail && <div className="banner err">{fail}</div>}
+      {!ready && slow && <div className="banner warn">Sign-in has not loaded. Check your connection or ad blocker, then reload.</div>}
+      {fail && <div className="banner err" role="alert">{fail}</div>}
     </div>
   );
 }

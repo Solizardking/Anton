@@ -34,14 +34,63 @@ class ProverError(Exception):
         self.status_code = status_code
 
 
-_COMMENTS = re.compile(r"/-.*?-/|--[^\n]*", re.S)
 _DECL = re.compile(r"^\s*(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable)\s+)*(theorem|lemma|example|def|instance)\b\s*([\w.'«»]*)", re.M)
 _SORRY = re.compile(r"(?<![\w.'])(sorry|admit)(?![\w'])")
 
 
+def code_only(src: str) -> str:
+    """The source with comments blanked. Block comments nest, as in Lean, and a comment marker inside a string
+    is not a comment, so neither can hide a sorry. Strings stay: s!"{sorry}" is a real hole."""
+    out, i, depth = [], 0, 0
+    while i < len(src):
+        two = src[i:i + 2]
+        if two == "/-":
+            depth, step = depth + 1, 2
+        elif depth and two == "-/":
+            depth, step = depth - 1, 2
+        elif depth:
+            step = 1
+        elif two == "--":
+            end = src.find("\n", i)
+            step = (len(src) if end < 0 else end) - i
+        elif src[i] == '"' and src[max(i - 1, 0):i + 2] != "'\"'":
+            hashes = len(src[:i]) - len(src[:i].rstrip("#"))
+            if src[:i - hashes].endswith("r"):  # raw string: r"..." or r#"..."#
+                close = '"' + "#" * hashes
+                end = src.find(close, i + 1)
+                end = len(src) if end < 0 else end + len(close)
+            else:
+                end = i + 1
+                while end < len(src) and src[end] != '"':
+                    end += 2 if src[end] == "\\" else 1
+                end += 1
+            out.append(src[i:end])
+            i = max(end, i + 1)
+            continue
+        else:
+            out.append(src[i])
+            i += 1
+            continue
+        out.append("".join("\n" if c == "\n" else " " for c in src[i:i + step]))
+        i += step
+    return "".join(out)
+
+
+def lean_statements(src: str) -> list[str]:
+    """Every theorem and lemma up to its proof, spacing normalised."""
+    code = code_only(src)
+    decls = [m for m in _DECL.finditer(code)]
+    out = []
+    for i, m in enumerate(decls):
+        if m.group(1) in {"theorem", "lemma"}:
+            end = decls[i + 1].start() if i + 1 < len(decls) else len(code)
+            out.append(" ".join(code[m.start():end].split(":=", 1)[0].split()))
+    return out
+
+
 def lean_holes(src: str) -> list[str]:
     """Names of declarations whose body contains sorry/admit (comments ignored). Unnamed ones are 'example@N'."""
-    code = _COMMENTS.sub(lambda m: " " * len(m.group(0)), src)
+    code = code_only(src)
     decls = list(_DECL.finditer(code))
     out: list[str] = []
     for i, m in enumerate(decls):

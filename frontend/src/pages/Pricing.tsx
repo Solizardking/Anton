@@ -32,7 +32,7 @@ export default function Pricing() {
         <>
           <p>
             Work is metered in <b>ACUs</b> across three stages — spec drafting, proof search, and report
-            generation. <b>1 ACU = ${info.acu_usd} USD</b>, flat. Anchors: developing specs for a small
+            generation. <b>1 ACU = ${info.acu_usd.toFixed(2)} USD</b>, flat. Anchors: developing specs for a small
             project runs <b>{info.anchors.spec_drafting_small_project_acu[0]}–{info.anchors.spec_drafting_small_project_acu[1]} ACUs
             (${info.anchors.spec_drafting_small_project_acu[0] * info.acu_usd}–${info.anchors.spec_drafting_small_project_acu[1] * info.acu_usd})</b>;
             proving 10 safety properties on a sample ERC20 runs{" "}

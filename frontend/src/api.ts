@@ -70,7 +70,7 @@ export interface ProjectDetail {
   summary: { counts: Record<string, number>; all_proved: boolean; overall: string };
   counterexamples: { name: string; status: string; evidence: string | null; why: string | null; source: string | null; artifacts: string[] }[];
   artifacts: string[]; questions: Question[]; all_questions: Question[]; cap_watch: CapWatch | null;
-  recheck?: Recheck | null; billing_stop?: boolean;
+  recheck?: Recheck | null; billing_stop?: boolean; simulated?: boolean;
 }
 export interface Scan { clean: boolean; engines: string[]; findings: { rule: string; file: string; line: number | null; engine: string }[]; error: string | null }
 export interface SpecApproval {

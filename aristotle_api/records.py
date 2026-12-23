@@ -115,15 +115,24 @@ class RunStore:
             ).fetchall()
         return [json.loads(r["body"]) for r in rows]
 
-    def list(self, limit: int = 100) -> list[dict[str, Any]]:
+    def list(self, limit: int = 100, user_id: str | None = None) -> list[dict[str, Any]]:
+        """Newest first. With user_id, only that user's records (filtered before the limit)."""
         if self.table:
-            resp = self._ddb_table().scan(Limit=limit)
-            recs = [_from_item(i) for i in resp.get("Items", [])]
+            recs, kwargs = [], {}
+            while True:
+                resp = self._ddb_table().scan(**kwargs)
+                recs += [_from_item(i) for i in resp.get("Items", [])]
+                if not resp.get("LastEvaluatedKey"):
+                    break
+                kwargs = {"ExclusiveStartKey": resp["LastEvaluatedKey"]}
+            if user_id is not None:
+                recs = [r for r in recs if r.get("dynamic_user_id") == user_id]
             recs.sort(key=lambda r: r.get("updated_at") or 0, reverse=True)
             return recs[:limit]
         with self._lock, self._connect() as db:
             rows = db.execute(
-                "SELECT body FROM runs ORDER BY updated_at DESC LIMIT ?", (limit,)
+                "SELECT body FROM runs WHERE ?1 IS NULL OR json_extract(body, '$.dynamic_user_id') = ?1 "
+                "ORDER BY updated_at DESC LIMIT ?2", (user_id, limit)
             ).fetchall()
         return [json.loads(r["body"]) for r in rows]
 

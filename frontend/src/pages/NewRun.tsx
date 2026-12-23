@@ -149,7 +149,7 @@ export default function NewRun({ health }: { health: Health | null }) {
   const remaining = proverReport?.remaining ?? [];
   return (
     <section>
-      <h2>New verification run — Son of Anton</h2>
+      <h2>New run</h2>
       <p className="small muted">Default lane: <b>our own prover first</b> (DeepSeek-Prover-V2-7B + Lean kernel).
         The Aristotle/Harmonic lane is optional, separately gated, and only for what our prover leaves open.</p>
       <ol className="steps">{STEPS.map((s) => <li key={s} className={s === step ? "active" : ""}>{s}</li>)}</ol>
@@ -354,7 +354,7 @@ export default function NewRun({ health }: { health: Health | null }) {
           <p className="small muted">
             Secondary and separately gated: spec approval + secret scan + one-time confirmation, exactly as before.
             {bundle.kind === "lean" && " For Lean bundles the backend requires prover-first on the current bundle before this lane can be prepared."}
-            {" "}In mock mode nothing reaches Harmonic.
+            {" "}In demo mode this lane returns sample data: it does not verify your code.
           </p>
           {!prepared ? (
             <div className="form">
@@ -394,7 +394,7 @@ export default function NewRun({ health }: { health: Health | null }) {
           <p className="small">Spec: {bundle.spec_approval?.approved ? "approved and current" : "not approved"} ·
             Scan: {scan?.clean ? "clean" : "not clean"} · Properties: {properties.length}</p>
           <button disabled={busy} onClick={genReport}>{busy ? "Generating…" : "Generate report (metered: report generation)"}</button>
-          {report && <ReportView report={report} filename={`son-of-anton-report-${bundle.id}.md`} />}
+          {report && <ReportView report={report} filename={`anton-report-${bundle.id}.md`} />}
           <div className="row"><button onClick={() => setStep("run")}>Back</button></div>
         </div>
       )}

@@ -9,6 +9,7 @@ not an OIDC discovery URL and the JWKS path is not `{iss}/.well-known/jwks.json`
 
 from __future__ import annotations
 
+import hmac
 import json
 import threading
 import time
@@ -32,6 +33,7 @@ DEFAULT_AUDIENCE = DEFAULT_DYNAMIC_ENVIRONMENT_ID
 _jwks_lock = threading.Lock()
 _jwks_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _JWKS_TTL = 600.0
+_JWKS_MIN_REFRESH = 30.0  # an unknown key id cannot make us refetch more often than this
 
 
 class AuthError(Exception):
@@ -74,12 +76,7 @@ def _looks_like_service_token(token: str) -> bool:
 
 
 def _const_eq(a: str, b: str) -> bool:
-    if len(a) != len(b):
-        return False
-    out = 0
-    for x, y in zip(a.encode(), b.encode()):
-        out |= x ^ y
-    return out == 0
+    return hmac.compare_digest(a.encode(), b.encode())
 
 
 def verify_dynamic_jwt(token: str, settings: Settings) -> Principal:
@@ -154,11 +151,16 @@ def _jwks(settings: Settings, force: bool = False) -> dict[str, Any]:
     now = time.time()
     with _jwks_lock:
         hit = _jwks_cache.get(url)
-        if hit and not force and now - hit[0] < _JWKS_TTL:
+        if hit and now - hit[0] < (_JWKS_MIN_REFRESH if force else _JWKS_TTL):
             return hit[1]
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310 — allowlisted Dynamic JWKS host
-        body = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310 — allowlisted Dynamic JWKS host
+            body = json.loads(resp.read().decode("utf-8"))
+    except (OSError, ValueError) as e:
+        if hit:
+            return hit[1]  # keep signing people in through a short outage
+        raise AuthError("sign-in keys are unavailable; try again shortly") from e
     with _jwks_lock:
         _jwks_cache[url] = (now, body)
     return body

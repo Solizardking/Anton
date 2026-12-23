@@ -1,8 +1,0 @@
-# Harmonic / Aristotle secret guard — the Aristotle API key lives ONLY in
-# ~/.config/aristotle/credentials.json (0600). Never commit it, or any
-# credential or env file, to this repo (added 2026-11-25 on the dev's order).
-credentials.json
-.env
-.env.*
-*.key
-*.pem
