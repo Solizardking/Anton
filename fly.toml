@@ -5,7 +5,7 @@ primary_region = "iad"
 [build]
   dockerfile = "Dockerfile"
 
-# TODO before launch: this is Dynamic's SANDBOX environment. Put the live id here and in [env], then deploy.
+# Dynamic's live environment, shared with ClawdMail. The same id has to be here and in [env].
 [build.args]
   DYNAMIC_ENVIRONMENT_ID = "70790161-7909-43dc-9d2b-47c67956d943"
 
