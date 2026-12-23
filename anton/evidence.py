@@ -51,9 +51,57 @@ def canonical(data: dict) -> bytes:
     return (json.dumps({**data, "rows": rows}, sort_keys=True, ensure_ascii=True, indent=1) + "\n").encode()
 
 
+def model_row(run: dict, rel: str, text: str, names: list[str]) -> dict:
+    """What a run says about the named theorems of one file. `text` is the file as the kernel judged it."""
+    status, view = run.get("status"), run_view(run.get("status"))
+    report = next((f for f in run.get("files") or [] if f["file"] == rel), None)
+    theorems = {t["name"]: t for t in run.get("theorems") or [] if t["file"] == rel}
+    version = re.search(r"\d+\.\d+\.\d+[\w.-]*", str((report or {}).get("lean") or ""))
+    obligations = []
+    for name in names:
+        t = theorems.get(name) if report else None
+        if t is None:
+            verdict, why = "not_run", f"Lean was not asked about it. The run is {status or 'UNKNOWN'}."
+        elif not view["has_verdict"]:
+            verdict, why = "unresolved", f"The run is {status or 'UNKNOWN'}, not COMPLETE, so nothing in it counts as proved."
+        elif t["status"] != PROVED:
+            verdict, why = "unresolved", _short(t.get("why"))
+        elif not version or not set(t.get("axioms") or []) <= STANDARD_AXIOMS:
+            verdict, why = "unresolved", "The run does not say which Lean checked it, or it rests on extra assumptions."
+        else:
+            verdict, why = "proved", None
+        obligations.append({"id": name, "verdict": verdict, "reason": why})
+    return {"kind": "model", "scope": SCOPE, "artifact": None, "assumptions": list(ASSUMPTIONS), "obligations": obligations,
+            "source": {"path": rel, "sha256": _sha(text)}, "tool": {"anton": __version__, "lean": version[0] if version else "not recorded"}}
+
+
+def _add_rules_without_a_theorem(run: dict, rows: list[dict]) -> None:
+    """Such a rule has no file of its own, so it is listed with the first one."""
+    known = {o["id"] for o in rows[0]["obligations"]}
+    for p in run.get("properties") or []:
+        if not p.get("theorem") and p["name"] not in known:
+            rows[0]["obligations"].append({"id": p["name"], "verdict": "unresolved", "reason": _short(p.get("why"))})
+
+
+def of_project(run: dict, proofs: dict[str, str], now: dict[str, str]) -> list[dict] | None:
+    """The rows of a run, or None when the project's Lean files are no longer the ones it judged."""
+    judged = {f["file"]: _sha(proofs[f["file"]]) if f["file"] in proofs else f["sha256"] for f in run.get("files") or []}
+    current = {rel: _sha(text) for rel, text in now.items()}
+    if judged != {rel: sha for rel, sha in current.items() if rel in judged} or (run["status"] == "COMPLETE" and judged != current):
+        return None
+    rows = []
+    for rel, text in sorted(now.items()):
+        names = [t["name"] for t in run.get("theorems") or [] if t["file"] == rel] or lean.theorem_names(text)
+        if names:
+            rows.append(model_row(run, rel, text, names))
+    if rows:
+        _add_rules_without_a_theorem(run, rows)
+    return rows
+
+
 def export(run: dict, sources: dict[str, str], subject: str) -> tuple[dict, dict, dict[str, str]]:
     """(evidence set, record, the Lean files as judged). `sources` are the files as they were sent in."""
-    status, view = run.get("status"), run_view(run.get("status"))
+    status = run.get("status")
     reports = {f["file"]: f for f in run.get("files") or []}
     theorems = {(t["file"], t["name"]): t for t in run.get("theorems") or []}
     proofs = run.get("proofs") or {}
@@ -69,33 +117,15 @@ def export(run: dict, sources: dict[str, str], subject: str) -> tuple[dict, dict
         text = judged[rel] = proofs.get(rel) or sent
         if not set(lean.statements(sent)) <= set(lean.statements(text)):
             raise EvidenceError(f"{rel}: a statement is not the one that was sent in")
-        version = re.search(r"\d+\.\d+\.\d+[\w.-]*", str((report or {}).get("lean") or ""))
-        obligations = []
-        for name in lean.theorem_names(sent):
-            t = theorems.get((rel, name)) if report else None
-            if t is None:
-                verdict, why = "not_run", f"Lean was not asked about it. The run is {status or 'UNKNOWN'}."
-            elif not view["has_verdict"]:
-                verdict, why = "unresolved", f"The run is {status or 'UNKNOWN'}, not COMPLETE, so nothing in it counts as proved."
-            elif t["status"] != PROVED:
-                verdict, why = "unresolved", _short(t.get("why"))
-            elif not version or not set(t.get("axioms") or []) <= STANDARD_AXIOMS:
-                verdict, why = "unresolved", "The run does not say which Lean checked it, or it rests on extra assumptions."
-            else:
-                verdict, why = "proved", None
-            obligations.append({"id": name, "verdict": verdict, "reason": why})
-            record.append({"file": rel, "theorem": name, "statement": (t or {}).get("type"), "axioms": (t or {}).get("axioms")})
-        if obligations:
-            rows.append({"kind": "model", "scope": SCOPE, "artifact": None, "assumptions": list(ASSUMPTIONS), "obligations": obligations,
-                         "source": {"path": rel, "sha256": _sha(text)},
-                         "tool": {"anton": __version__, "lean": version[0] if version else "not recorded"}})
+        names = lean.theorem_names(sent)
+        for name in names:
+            t = theorems.get((rel, name), {}) if report else {}
+            record.append({"file": rel, "theorem": name, "statement": t.get("type"), "axioms": t.get("axioms")})
+        if names:
+            rows.append(model_row(run, rel, text, names))
     if not rows:
         raise EvidenceError("there is no theorem here")
-    # A rule that no theorem states has no file of its own, so it is listed with the first one.
-    known = {o["id"] for o in rows[0]["obligations"]}
-    for p in run.get("properties") or []:
-        if not p.get("theorem") and p["name"] not in known:
-            rows[0]["obligations"].append({"id": p["name"], "verdict": "unresolved", "reason": _short(p.get("why"))})
+    _add_rules_without_a_theorem(run, rows)
     return ({"schema": SCHEMA, "subject": _short(subject), "rows": rows},
             {"run_status": status, "sent_in": {rel: _sha(t) for rel, t in sorted(sources.items())}, "theorems": record}, judged)
 

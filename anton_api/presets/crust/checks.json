@@ -1,0 +1,554 @@
+{
+ "agent_budget": {
+  "kind": "executable",
+  "scope": "these compiled bytes. Says nothing about a Lean model, or about what is deployed",
+  "source": {
+   "path": "examples/programs/agent_budget.crust",
+   "sha256": "95cb811fede30e666991106371ec326a73ed7b708212f90e72afa275528fe82a"
+  },
+  "obligations": [
+   {
+    "id": "every instruction: the compiled bytes do what the source says",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "open: ensure budget.spent == 0",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "open: always spent <= limit (budget: Budget)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "spend: ensure budget.spent == old(budget.spent) + amount",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "spend: ensure budget.limit == old(budget.limit)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "spend: always spent <= limit (budget: Budget)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "spend: always owner == old(owner) (budget: Budget)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "set_limit: ensure budget.spent == old(budget.spent)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "set_limit: always spent <= limit (budget: Budget)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "set_limit: always owner == old(owner) (budget: Budget)",
+    "verdict": "proved",
+    "reason": null
+   }
+  ],
+  "tool": {
+   "crust": "0.1.0",
+   "compiler_sha256": "054525c6146746a0a7b15345777a25750cad48ce9d4610bdc2132d529f11da6b",
+   "z3": "5.5.0"
+  },
+  "artifact": {
+   "bytes": 1744,
+   "sha256": "2afa17716abdbae65e11837737a7a600998a3e5eb9177a9b37d283e5fcdcb02a"
+  },
+  "assumptions": [
+   "Proves the compiled instructions against the meaning of the source, and the rules written in it.",
+   "A rule you did not write is not checked.",
+   "A 'once' rule holds for as long as the account exists. Lean checks the step from single calls to any number of calls; that the two proved facts are the ones the theorem asks for is read off by hand.",
+   "Trusts this checker's model of sBPF, Z3's refutations, Solana's input layout and the runtime's rollback on error.",
+   "Does not cover compute limits, the loader, or whether the specification is what a user wants.",
+   "An automated check, not an audit."
+  ]
+ },
+ "escrow": {
+  "kind": "executable",
+  "scope": "these compiled bytes. Says nothing about a Lean model, or about what is deployed",
+  "source": {
+   "path": "examples/programs/escrow.crust",
+   "sha256": "8d6685e938ec9d122de9df3912a45851dc8c6570727b1ec5d4707a54c7c8d88b"
+  },
+  "obligations": [
+   {
+    "id": "every instruction: the compiled bytes do what the source says",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "open: ensure buyer.lamports == old(buyer.lamports) - amount",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "open: always available >= amount (deal: Deal)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "release: ensure seller.lamports == old(seller.lamports) + old(deal.amount)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "release: always available >= amount (deal: Deal)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "release: always buyer == old(buyer) && seller == old(seller) (deal: Deal)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "refund: ensure buyer.lamports >= old(buyer.lamports) + old(deal.amount)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "refund: always available >= amount (deal: Deal)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "refund: always buyer == old(buyer) && seller == old(seller) (deal: Deal)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "anyone sends SOL to it: always available >= amount (Deal)",
+    "verdict": "proved",
+    "reason": null
+   }
+  ],
+  "tool": {
+   "crust": "0.1.0",
+   "compiler_sha256": "054525c6146746a0a7b15345777a25750cad48ce9d4610bdc2132d529f11da6b",
+   "z3": "5.5.0"
+  },
+  "artifact": {
+   "bytes": 4656,
+   "sha256": "aacebb059cda6cd4d13a85b437a0293675965faa6c5ae3b7f3d311450a95a7f1"
+  },
+  "assumptions": [
+   "Proves the compiled instructions against the meaning of the source, and the rules written in it.",
+   "A rule you did not write is not checked.",
+   "A 'once' rule holds for as long as the account exists. Lean checks the step from single calls to any number of calls; that the two proved facts are the ones the theorem asks for is read off by hand.",
+   "Trusts this checker's model of sBPF, Z3's refutations, Solana's input layout and the runtime's rollback on error.",
+   "Does not cover compute limits, the loader, or whether the specification is what a user wants.",
+   "An automated check, not an audit."
+  ]
+ },
+ "token_escrow": {
+  "kind": "executable",
+  "scope": "these compiled bytes. Says nothing about a Lean model, or about what is deployed",
+  "source": {
+   "path": "examples/programs/token_escrow.crust",
+   "sha256": "533806eb951060a094dd9e615b88c2979332903df655d036e3faee78f508ca64"
+  },
+  "obligations": [
+   {
+    "id": "every instruction: the compiled bytes do what the source says",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "open: ensure vault.amount == old(vault.amount) + amount",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "open: ensure pays.amount == old(pays.amount) - amount",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "release: ensure to.amount == old(to.amount) + old(deal.amount)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "release: ensure to.owner == old(deal.seller)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "release: always buyer == old(buyer) && seller == old(seller) && vault == old(vault) (deal: Deal)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "refund: ensure to.amount == old(to.amount) + old(deal.amount)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "refund: ensure to.owner == old(deal.buyer)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "refund: always buyer == old(buyer) && seller == old(seller) && vault == old(vault) (deal: Deal)",
+    "verdict": "proved",
+    "reason": null
+   }
+  ],
+  "tool": {
+   "crust": "0.1.0",
+   "compiler_sha256": "054525c6146746a0a7b15345777a25750cad48ce9d4610bdc2132d529f11da6b",
+   "z3": "5.5.0"
+  },
+  "artifact": {
+   "bytes": 9880,
+   "sha256": "85e650ff7d3f48bbc17cfc4568504a1fa2d4f8185cb2367765f28dcccca55ea6"
+  },
+  "assumptions": [
+   "Proves the compiled instructions against the meaning of the source, and the rules written in it.",
+   "A rule you did not write is not checked.",
+   "A 'once' rule holds for as long as the account exists. Lean checks the step from single calls to any number of calls; that the two proved facts are the ones the theorem asks for is read off by hand.",
+   "Trusts this checker's model of sBPF, Z3's refutations, Solana's input layout and the runtime's rollback on error.",
+   "Does not cover compute limits, the loader, or whether the specification is what a user wants.",
+   "An automated check, not an audit."
+  ]
+ },
+ "key_vault": {
+  "kind": "executable",
+  "scope": "these compiled bytes. Says nothing about a Lean model, or about what is deployed",
+  "source": {
+   "path": "examples/programs/key_vault.crust",
+   "sha256": "3582f4949e0a57c96baa7aa0c6c084f695fb4222ca7c7dc20188401753b806b0"
+  },
+  "obligations": [
+   {
+    "id": "every instruction: the compiled bytes do what the source says",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "open: ensure vault.epoch == 0",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "rotate: ensure vault.epoch == old(vault.epoch) + 1",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "rotate: ensure vault.root == root",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "rotate: always owner == old(owner) (vault: Vault)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "rotate: always epoch >= old(epoch) (vault: Vault)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "rotate: once epoch per vault",
+    "verdict": "proved",
+    "reason": null
+   }
+  ],
+  "tool": {
+   "crust": "0.1.0",
+   "compiler_sha256": "054525c6146746a0a7b15345777a25750cad48ce9d4610bdc2132d529f11da6b",
+   "z3": "5.5.0"
+  },
+  "artifact": {
+   "bytes": 1256,
+   "sha256": "b1216e9930681659a47f0e6e5c4f80c908af3d84cf701ceb592bc49baa773142"
+  },
+  "assumptions": [
+   "Proves the compiled instructions against the meaning of the source, and the rules written in it.",
+   "A rule you did not write is not checked.",
+   "A 'once' rule holds for as long as the account exists. Lean checks the step from single calls to any number of calls; that the two proved facts are the ones the theorem asks for is read off by hand.",
+   "Trusts this checker's model of sBPF, Z3's refutations, Solana's input layout and the runtime's rollback on error.",
+   "Does not cover compute limits, the loader, or whether the specification is what a user wants.",
+   "An automated check, not an audit."
+  ]
+ },
+ "swap_pool": {
+  "kind": "executable",
+  "scope": "these compiled bytes. Says nothing about a Lean model, or about what is deployed",
+  "source": {
+   "path": "examples/programs/swap_pool.crust",
+   "sha256": "1336c9f74062c0590345d4b44d21f7947e14c4a79806e9dc1109131d72f7432f"
+  },
+  "obligations": [
+   {
+    "id": "every instruction: the compiled bytes do what the source says",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "create: always x > 0 && y > 0 (pool: Pool)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "swap_x_for_y: ensure pool.x == old(pool.x) + amount",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "swap_x_for_y: ensure old(pool.y) - pool.y >= minimum",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "swap_x_for_y: ensure pool.x * pool.y >= old(pool.x) * old(pool.y)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "swap_x_for_y: always x > 0 && y > 0 (pool: Pool)",
+    "verdict": "proved",
+    "reason": null
+   }
+  ],
+  "tool": {
+   "crust": "0.1.0",
+   "compiler_sha256": "054525c6146746a0a7b15345777a25750cad48ce9d4610bdc2132d529f11da6b",
+   "z3": "5.5.0"
+  },
+  "artifact": {
+   "bytes": 2568,
+   "sha256": "cd5eb684ff70a2aa3ef6029e91ed465a6b5325bfddcdb3a442a109f4850bd26f"
+  },
+  "assumptions": [
+   "Proves the compiled instructions against the meaning of the source, and the rules written in it.",
+   "A rule you did not write is not checked.",
+   "A 'once' rule holds for as long as the account exists. Lean checks the step from single calls to any number of calls; that the two proved facts are the ones the theorem asks for is read off by hand.",
+   "Trusts this checker's model of sBPF, Z3's refutations, Solana's input layout and the runtime's rollback on error.",
+   "Does not cover compute limits, the loader, or whether the specification is what a user wants.",
+   "An automated check, not an audit."
+  ]
+ },
+ "launch_curve": {
+  "kind": "executable",
+  "scope": "these compiled bytes. Says nothing about a Lean model, or about what is deployed",
+  "source": {
+   "path": "examples/programs/launch_curve.crust",
+   "sha256": "ac88dcac55be8afbab80cfc894756d630a635978e279780183e2714868c55486"
+  },
+  "obligations": [
+   {
+    "id": "every instruction: the compiled bytes do what the source says",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "create: ensure vault.amount == supply()",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "create: always left <= supply() (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "create: always lamports >= rent() + sol + creator_fees + platform_fees (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "create: always (base_sol() + sol) * (base_tokens() + left) >= base_sol() * (base_tokens() + supply()) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "buy: ensure buyer.lamports == old(buyer.lamports) - amount",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "buy: ensure to.amount >= old(to.amount) + minimum",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "buy: ensure old(vault.amount) - vault.amount == old(curve.left) - curve.left",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "buy: always creator == old(creator) && platform == old(platform) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "buy: always mint == old(mint) && vault == old(vault) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "buy: always left <= supply() (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "buy: always lamports >= rent() + sol + creator_fees + platform_fees (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "buy: always (base_sol() + sol) * (base_tokens() + left) >= base_sol() * (base_tokens() + supply()) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "sell: ensure seller.lamports >= old(seller.lamports) + minimum",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "sell: ensure from.amount == old(from.amount) - amount",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "sell: ensure vault.amount - old(vault.amount) == curve.left - old(curve.left)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "sell: always creator == old(creator) && platform == old(platform) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "sell: always mint == old(mint) && vault == old(vault) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "sell: always left <= supply() (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "sell: always lamports >= rent() + sol + creator_fees + platform_fees (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "sell: always (base_sol() + sol) * (base_tokens() + left) >= base_sol() * (base_tokens() + supply()) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_creator: ensure creator.lamports == old(creator.lamports) + old(curve.creator_fees)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_creator: ensure curve.sol == old(curve.sol) && curve.platform_fees == old(curve.platform_fees)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_creator: always creator == old(creator) && platform == old(platform) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_creator: always mint == old(mint) && vault == old(vault) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_creator: always left <= supply() (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_creator: always lamports >= rent() + sol + creator_fees + platform_fees (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_creator: always (base_sol() + sol) * (base_tokens() + left) >= base_sol() * (base_tokens() + supply()) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_platform: ensure platform.lamports == old(platform.lamports) + old(curve.platform_fees)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_platform: ensure curve.sol == old(curve.sol) && curve.creator_fees == old(curve.creator_fees)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_platform: always creator == old(creator) && platform == old(platform) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_platform: always mint == old(mint) && vault == old(vault) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_platform: always left <= supply() (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_platform: always lamports >= rent() + sol + creator_fees + platform_fees (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "claim_platform: always (base_sol() + sol) * (base_tokens() + left) >= base_sol() * (base_tokens() + supply()) (curve: Curve)",
+    "verdict": "proved",
+    "reason": null
+   },
+   {
+    "id": "anyone sends SOL to it: always lamports >= rent() + sol + creator_fees + platform_fees (Curve)",
+    "verdict": "proved",
+    "reason": null
+   }
+  ],
+  "tool": {
+   "crust": "0.1.0",
+   "compiler_sha256": "054525c6146746a0a7b15345777a25750cad48ce9d4610bdc2132d529f11da6b",
+   "z3": "5.5.0"
+  },
+  "artifact": {
+   "bytes": 17048,
+   "sha256": "1ed8c0f72946df2f5ccd2a260b47e4f81ead73adb482b070ac0dca237398ab05"
+  },
+  "assumptions": [
+   "Proves the compiled instructions against the meaning of the source, and the rules written in it.",
+   "A rule you did not write is not checked.",
+   "A 'once' rule holds for as long as the account exists. Lean checks the step from single calls to any number of calls; that the two proved facts are the ones the theorem asks for is read off by hand.",
+   "Trusts this checker's model of sBPF, Z3's refutations, Solana's input layout and the runtime's rollback on error.",
+   "Does not cover compute limits, the loader, or whether the specification is what a user wants.",
+   "An automated check, not an audit."
+  ]
+ }
+}

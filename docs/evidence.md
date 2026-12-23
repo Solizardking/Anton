@@ -31,19 +31,30 @@ anton evidence check /tmp/export                          # needs Lean 4.36.0
 
 ## Crust projects
 
-In the web app, **New project** has six example programs from Crust. The project page lists the rules that the program declares, with the compiler version, its hash and the commit they come from. They carry no status, because Anton has not checked the program.
+In the web app, **New project** has six example programs from Crust. The project page lists the rules that the program declares, with the compiler version, its hash and the commit they come from. They carry no status there. What has been checked is under **Evidence**.
 
-Crust's own parser read those rules when the examples were copied in, and Anton shows them only for a file that is still exactly the same. `python3 scripts/crust_examples.py --crust ../crust` copies them again from a newer Crust.
+Crust's own parser read those rules when the examples were copied in, and Anton shows them only for a file that is still exactly the same. `python3 scripts/crust_examples.py --crust ../crust` copies them again from a newer Crust and has Crust prove them again. It needs Z3 and Lean 4.36.0, and takes a minute or two.
+
+### The two kinds of evidence
+
+The project page puts them side by side:
+
+| Side | Where it comes from | When it counts |
+|---|---|---|
+| The compiled program | Crust's own `executable` row, made when the example was copied in and shown as Crust wrote it. Anton did not run it | Only for a `.crust` file with exactly the same SHA-256. One changed byte and it says there is no result |
+| The Lean model | The newest complete run in Anton | Only while the project's Lean files are the ones that run judged. After an edit it says so |
+
+There is no total and no overall verdict. A proved model does not make the program side better, and the other way round. Neither side says anything about what is deployed: the program row names the hash of the bytes Crust compiled, and nobody compared that with the chain.
 
 The agent budget comes with a Lean model and two rules about that model, so you can run it straight away. The others have no model yet. All six are unaudited examples.
 
 ## What it does not tell you
 
 - Whether the model matches a program. A person has to judge that.
-- Anything about compiled code. Anton never writes an `executable` row, and there is no overall verdict.
+- Anything about compiled code. Anton never writes an `executable` row. It shows the ones Crust wrote for its own examples.
 - Files that import other files of the project, or Mathlib, can be exported but not checked here yet.
 
 ## Next
 
-1. Crust's own checks beside Anton's proofs, in separate rows.
+1. Crust's checks for a program you wrote yourself. That needs a place to run Crust, so today only the examples have a result.
 2. One page that shows what is proved, what can be repeated and what is missing in both projects.

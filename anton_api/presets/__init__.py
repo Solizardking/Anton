@@ -48,6 +48,17 @@ def crust() -> dict:
     return {**data, "examples": [{**e, "has_model": e["id"] == "agent_budget"} for e in data["examples"]]}
 
 
+@lru_cache(maxsize=1)
+def _crust_checks() -> dict:
+    return json.loads((CRUST / "checks.json").read_text())
+
+
+def crust_check(sha256: str) -> dict | None:
+    """Crust's own result for exactly this program, as recorded by scripts/crust_examples.py. Anton did not run it."""
+    row = next((r for r in _crust_checks().values() if r["source"]["sha256"] == sha256), None)
+    return row and {"row": row, "repo": crust()["repo"], "commit": crust()["commit"]}
+
+
 def crust_files(example: str) -> list[tuple[str, bytes]] | None:
     """The files of a new project, or None if there is no such example."""
     found = next((e for e in crust()["examples"] if e["id"] == example), None)
