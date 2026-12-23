@@ -17,7 +17,13 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m venv .venv && .venv/bin/pip install -q -e ".[dev]"
+      # The paper's theorems are checked with a real Lean.
+      - run: |
+          curl -fsSL -o /tmp/lean.tar.zst https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst
+          mkdir /tmp/lean && tar --zstd -xf /tmp/lean.tar.zst -C /tmp/lean --strip-components=1
       - run: .venv/bin/python -m pytest -q
+        env:
+          ANTON_TEST_LEAN: /tmp/lean/bin/lean
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

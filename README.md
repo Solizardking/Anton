@@ -45,9 +45,10 @@ and no credits move. Set `ARISTOTLE_MODE=live` to use the real service.
 AWS deploy (mock by default) is documented in `DEPLOY.md`. Deploy only from the operator Mac with `--profile clawd`. Do not deploy from CI or a box that has no credentials.
 
 **The Paper page** (`/paper` in the UI): the project's own manifesto deck ("SOLANA: SON OF ANTON — A Framework
-for the Inevitable Death of Fiat", six slides) and the $CLAWD paper, reproduced as provided. The paper's source
-of record is `docs/CLAWD_PAPER.md`; the hero art is `frontend/public/son-of-anton.jpg`. The Paper is project
-literature — it carries no verification claim. `docs/reference/son_of_anton_sketch.rs` is the project's early
+for the Inevitable Death of Fiat", six slides) and the $CLAWD paper. The paper's source is `docs/CLAWD_PAPER.md`, copied
+to `frontend/src/assets/`. Its theorems are in `examples/clawd_paper/proofs/Paper.lean`, copied to
+`frontend/public/reference/clawd-paper.lean`. A test keeps the copies equal, and CI checks the proofs with Lean. They are
+about small models, not about deployed programs. The hero art is `frontend/public/son-of-anton.jpg`. `docs/reference/son_of_anton_sketch.rs` is the project's early
 code sketch, kept as a labelled historical reference only (see `docs/reference/README.md`): it is **not** the
 verified program and no verification result covers it.
 

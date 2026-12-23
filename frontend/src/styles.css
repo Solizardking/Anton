@@ -79,6 +79,11 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 14px;
 .paper-body { max-width: 760px; }
 .paper-body h1 { font-size: 28px; } .paper-body h2 { margin-top: 32px; }
 .paper-body blockquote { border-left: 3px solid var(--line-strong); margin: 12px 0; padding: 4px 14px; color: var(--muted); }
+.contents { max-width: 760px; margin: 16px 0; } .contents ul { columns: 2; column-gap: 28px; list-style: none; margin: 0; padding: 0; }
+.contents li { break-inside: avoid; padding: 5px 0; } .contents a { color: var(--text); text-decoration: none; } .contents a:hover { color: var(--green); }
+.paper-body h2, .paper-body h3 { scroll-margin-top: 16px; }
+.label { display: inline-block; font: 600 12px/1 var(--mono); letter-spacing: .06em; white-space: nowrap; padding: 4px 8px; border-radius: 99px; border: 1px solid currentColor; }
+.label-live { color: var(--green); } .label-test { color: #ffc46b; } .label-model { color: var(--purple); } .label-design { color: var(--muted); }
 .paper-body hr { border: 0; border-top: 1px solid var(--line); margin: 24px 0; }
 .paper-body pre, .paper-body table { overflow-x: auto; } .paper-body pre { white-space: pre; } .paper-body table { display: block; }
 .session { display: flex; gap: 10px; align-items: center; }
@@ -86,6 +91,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 14px;
 
 @media (max-width: 860px) {
   .hero { grid-template-columns: minmax(0, 1fr); padding: 40px 0 16px; gap: 28px; }
+  .contents ul { columns: 1; }
   .how, .cards, .slides { grid-template-columns: minmax(0, 1fr); }
   .confirm dl { grid-template-columns: 1fr; gap: 2px; } .confirm dd { margin-bottom: 10px; }
   main table { display: block; overflow-x: auto; overflow-wrap: normal; }
