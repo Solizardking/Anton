@@ -64,6 +64,8 @@ main > section > h1, .title h1 { font-size: 42px; margin: 28px 0 12px; }
 .title { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; } .title h1 { overflow-wrap: anywhere; }
 h2 i { font: 500 14px var(--mono); color: var(--accent); border: 1px solid; border-radius: 50%; display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 6px; vertical-align: 3px; }
 .anton { display: block; max-width: 100%; }
+.flush { margin-top: 0; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 10px; } .links a { padding: 4px 0; }
 .scene { display: flex; gap: 24px; align-items: center; background: var(--ice); color: var(--ink); border-radius: 14px; padding: 18px 24px; margin: 12px 0; }
 .scene .anton { height: 150px; flex: none; } .scene > div { flex: 1; min-width: 0; margin: 0; } .scene h2 { margin: 0; }
 .scene .banner { background: none; border: 0; padding: 0; font-size: 18px; } .scene .big { font: 400 34px/1.2 var(--display); }

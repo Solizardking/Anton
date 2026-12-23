@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from . import pricing
 
-TARGET_FOR_KIND = {"rust": "solana", "solidity": "evm", "lean": "lean"}
+TARGET_FOR_KIND = {"rust": "solana", "crust": "solana", "solidity": "evm", "lean": "lean"}
 
 
 def target_for(kind: str) -> str:

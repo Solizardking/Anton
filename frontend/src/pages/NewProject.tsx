@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, type Bundle, type Preset } from "../api";
+import { api, type Bundle, type CrustCatalog, type Preset } from "../api";
 import { ErrorBox, useAction } from "../components";
 
 const SOURCES = [
   ["vault", "Trading vault", "A Rust spend vault for a trading agent, with 11 rules and a Lean model that is ready to check."],
   ["upload", "Your own code", "Rust, Solidity, C, Verilog or Lean. Anton scans it for secrets before anything is sent on."],
+  ["crust", "Crust example", "A Solana program from the Crust repository, with the rules its author declared."],
   ["preset", "Son of Anton", "The Son of Anton Anchor program, with 10 rules written for it. It has no Lean model yet."],
   ["template", "Rules only", "Start from a list of common rules, and add code or Lean later."],
 ] as const;
@@ -21,6 +22,9 @@ export default function NewProject() {
   const [files, setFiles] = useState<File[]>([]);
   const [caps, setCaps] = useState({ trade: "0.5", daily: "2", loss: "1" });
   const [extra, setExtra] = useState("");
+  const [crust, setCrust] = useState<CrustCatalog | null>(null);
+  const [example, setExample] = useState("agent_budget");
+  useEffect(() => { api.crust().then(setCrust).catch(() => undefined); }, []);
   useEffect(() => { api.preset().then(setPreset).catch(() => undefined); }, []);
 
   const lamports = (sol: string) => Math.round(Number(sol) * LAMPORTS);
@@ -39,11 +43,13 @@ export default function NewProject() {
         fd.append("name", name || files[0].webkitRelativePath.split("/")[0] || files[0].name);
         for (const f of files) fd.append("files", f, f.webkitRelativePath || f.name);
         b = await api.upload(fd);
-      } else b = source === "preset" ? await api.usePreset() : await api.template(target, name);
+      } else if (source === "crust") b = await api.useCrust(example);
+      else b = source === "preset" ? await api.usePreset() : await api.template(target, name);
       go(`/projects/${b.id}`);
     });
   };
 
+  const picked = crust?.examples.find((e) => e.id === example);
   return (
     <section>
       <h1>New project</h1>
@@ -80,6 +86,18 @@ export default function NewProject() {
               <label>Folder<input type="file" multiple ref={(el) => el?.setAttribute("webkitdirectory", "")} onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></label>
               <label>Or single files<input type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></label>
               {files.length > 0 && <p className="small">{files.length} {files.length === 1 ? "file" : "files"} chosen.</p>}
+            </>
+          )}
+          {source === "crust" && crust && picked && (
+            <>
+              <label>Program
+                <select value={example} onChange={(e) => setExample(e.target.value)}>{crust.examples.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}</select>
+              </label>
+              <div className="card">
+                <p><b>{picked.about}</b></p>
+                <p>It declares {picked.rules.length} rules. {picked.has_model ? "It comes with a Lean model and two rules about that model, ready to check." : "It has no Lean model yet, so there is nothing for Anton to prove until you add one."}</p>
+                <p className="muted small">An unaudited example from {crust.repo} at <span className="mono">{crust.commit.slice(0, 7)}</span>, read with Crust {crust.compiler.version}.</p>
+              </div>
             </>
           )}
           {source === "preset" && preset && (
