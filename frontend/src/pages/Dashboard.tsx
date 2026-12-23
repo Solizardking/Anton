@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type BundleRow, type ProverStatus, type RunRow, type Setup } from "../api";
+import { Anton } from "../components/Anton";
 import { ErrorBox, RunTable, when } from "../components";
 
 function proverLine(p: ProverStatus): [string, string] {
@@ -30,15 +31,16 @@ export default function Dashboard() {
   const [tone, text] = setup ? proverLine(setup.prover) : ["", ""];
   return (
     <section>
-      <div className="title"><h1>Your <span>projects</span></h1><Link className="button primary" to="/new">New project</Link></div>
+      <div className="title"><h1>Your projects</h1><Link className="button primary" to="/new">New project</Link></div>
       <ErrorBox error={error} />
       {setup && <div className={`banner ${tone}`}>{text}{setup.prover.lean && <span className="muted small"> {setup.prover.lean.split(",").slice(0, 2).join(",").replace(/[()]/g, "")}</span>}</div>}
       {projects?.length === 0 && (
-        <div className="card empty">
+        <div className="scene"><Anton mood="idle" />
+        <div>
           <h2>Nothing here yet</h2>
           <p>Start with the trading vault. It comes with 11 rules and a Lean model, so you can see a full run in a few minutes.</p>
           <div className="row"><Link className="button primary" to="/new">Start a project</Link></div>
-        </div>
+        </div></div>
       )}
       {!!projects?.length && (
         <table>

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Login } from "../auth";
+import { Anton } from "../components/Anton";
 
 const STEPS = [
   ["Bring your code", "Rust, Solidity, C, Verilog or Lean. A scan for secrets runs before anything is sent on."],
@@ -13,17 +14,17 @@ export default function Landing({ ready }: { ready: boolean }) {
     <>
       <section className="hero">
         <div>
-          <p className="eyebrow">Formal verification agent</p>
-          <h1>Prove your code keeps its <span>promises</span></h1>
+          <h1>Prove your code keeps its promises</h1>
           <p className="lead">
             Anton turns the rules your program must follow into theorems, tries to prove them, and tells you
-            plainly which ones it could not.
+            plainly which ones he could not.
           </p>
-          <p><Link to="/paper">Read the paper</Link></p>
+          <Login ready={ready} />
+          <p>New here? <Link to="/paper">Read the paper</Link>.</p>
         </div>
-        <Login ready={ready} />
+        <Anton mood="proved" label="Anton: a tall black server rack with two green eyes and a white shark tail" />
       </section>
-      <section>
+      <section className="steps">
         <h2>How it works</h2>
         <ol className="how">
           {STEPS.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}

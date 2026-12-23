@@ -46,7 +46,7 @@ export default function NewProject() {
 
   return (
     <section>
-      <h1>New <span>project</span></h1>
+      <h1>New project</h1>
       <form onSubmit={create}>
         <fieldset className="choices">
           <legend>Start from</legend>

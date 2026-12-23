@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type Run } from "../api";
 import { Badge, download, ErrorBox, PropertyTable, useAction, when } from "../components";
+import { Anton, type Mood } from "../components/Anton";
 import { followRun } from "../stream";
 
 const NEXT: Record<string, string> = {
@@ -10,6 +11,14 @@ const NEXT: Record<string, string> = {
   check_the_statement: "Read the open statement again. It may not hold as written.",
   write_the_missing_theorem: "Write the theorem that is missing.",
 };
+
+/** The same facts as Verdict. Only a finished run with every rule proved is "proved". */
+function mood(run: Run): Mood {
+  if (run.run.active) return "working";
+  if (run.status === "FAILED") return "failed";
+  if (run.status !== "COMPLETE" || run.kind === "draft") return "idle";
+  return run.summary?.all_proved ? "proved" : "unresolved";
+}
 
 function Verdict({ run }: { run: Run }) {
   if (run.run.active) return <div className="banner info" role="status">{run.status === "QUEUED" ? "Waiting for its turn." : "Working on it. You can close this page and come back."}</div>;
@@ -37,7 +46,7 @@ export default function RunPage() {
       </div>
       <p className="muted small"><Badge status={run.status} /> Started {when(run.started_at ?? run.created_at)}{run.finished_at ? `, finished ${when(run.finished_at)}` : ""}</p>
       <ErrorBox error={error} />
-      <Verdict run={run} />
+      <div className="scene"><Anton mood={mood(run)} /><Verdict run={run} /></div>
 
       {run.draft && (
         <>
