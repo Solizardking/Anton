@@ -19,7 +19,7 @@ export default function Pricing() {
 
   return (
     <section>
-      <h1>What it will <span>cost</span></h1>
+      <h1>What it will cost</h1>
       <div className="banner info"><b>Anton does not charge anyone yet.</b> These are estimates for when it does.</div>
       <p className="lead">Work is counted in Anton Compute Units (ACU). One ACU is ${info?.acu_usd.toFixed(2) ?? "0.20"}. It is a unit of measure, not a token.</p>
       <ErrorBox error={error} />

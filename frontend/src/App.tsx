@@ -1,6 +1,7 @@
-import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useInitStatus, useUser } from "@dynamic-labs-sdk/react-hooks";
 import { SessionBar } from "./auth";
+import { Logo } from "./components/Anton";
 import Dashboard from "./pages/Dashboard";
 import Landing from "./pages/Landing";
 import NewProject from "./pages/NewProject";
@@ -10,13 +11,15 @@ import ProjectPage from "./pages/ProjectPage";
 import RunPage from "./pages/RunPage";
 
 export default function App() {
+  const { pathname } = useLocation();
   const { data: initStatus } = useInitStatus();
   const { data: user } = useUser();
   const signedIn = initStatus === "finished" && !!user;
+  const front = pathname !== "/paper" && !signedIn;
   return (
-    <div className="app">
+    <div className={front ? "app front" : "app"}>
       <header>
-        <Link to="/" className="brand">Anton</Link>
+        <Link to="/" className="brand" aria-label="Anton, home"><Logo /></Link>
         <nav aria-label="Main">
           {signedIn && <><NavLink to="/" end>Projects</NavLink><NavLink to="/new">New project</NavLink><NavLink to="/pricing">Pricing</NavLink></>}
           <NavLink to="/paper">Paper</NavLink>

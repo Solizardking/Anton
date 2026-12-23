@@ -15,6 +15,8 @@
     "@dynamic-labs-sdk/evm": "^1.71.0",
     "@dynamic-labs-sdk/react-hooks": "^1.71.0",
     "@dynamic-labs-sdk/solana": "^1.71.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/anton": "^5.3.1",
     "@tanstack/react-query": "^5.108.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
