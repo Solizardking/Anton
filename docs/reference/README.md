@@ -10,8 +10,8 @@ this repository covers it.**
 The verified program is the later `programs/son_of_anton_program/src/lib.rs`
 from `Solizardking/son_of_anton_program` @ commit `6739080` (219 lines), whose
 accounting machine was modelled in Lean and proved under documented
-assumptions — see `~/workspace/son-of-anton-verify/` (MODEL.md, RUN-RECORD.md)
-for the exact scope and claim ceiling of that result.
+assumptions. That model is not in this repository. Three theorems about the same bookkeeping are in
+`examples/clawd_paper/proofs/Paper.lean`.
 
 ### How the sketch differs from the verified program
 

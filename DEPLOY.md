@@ -1,179 +1,58 @@
-# Deploy Aristotle to AWS (account `468325016687`, profile `clawd`, region `us-east-1`)
+# Deploying Anton
 
-> **Fly.io alternative:** see [DEPLOY-FLY.md](DEPLOY-FLY.md) (single app, backend + UI + Ergo; no AWS needed).
+One Fly app with one small machine. It serves the API and the web app, and keeps its records in SQLite on a volume.
 
+| | |
+|---|---|
+| App | `anton-bavxdg` |
+| Address | https://anton.crust.trade |
+| Settings | `fly.toml` |
+| Data | the volume mounted at `/data` |
 
-Do this on the operator Mac, not in CI. The box used to author this stack has no AWS credentials and must not be used to deploy.
-
-Deployed config stays in **mock** mode by default. Live submit still needs the FastAPI prepare/confirm token, the credit cap, cancel-at-cap, and an explicit go from the owner.
-
-There are two stacks:
-
-1. **SAM** (`infra/sam/template.yaml`) — FastAPI on Lambda behind HTTP API, plus an on-demand DynamoDB table for run records.
-2. **CDK** (`infra/cdk`) — private S3 + CloudFront (OAC) for the Vite UI, an Ergo Fargate task (256 CPU / 512 MB, desired count 1, no ALB), and Secrets Manager *placeholders* for `ARISTOTLE_API_KEY` and `ANTHROPIC_API_KEY` (names only; no values in source).
-
-Ergo reaches FastAPI via `ARISTOTLE_BACKEND_URL` (the SAM `ApiUrl` output).
-
-Auth is **Dynamic** (sandbox environment id `70790161-7909-43dc-9d2b-47c67956d943`, public). The UI sends the Dynamic access token as `Authorization: Bearer`. FastAPI verifies it with RS256 against the environment JWKS (`https://app.dynamicauth.com/api/v0/sdk/<env>/.well-known/jwks`), checking `iss` / `aud` / `exp` and `scope` including `user:basic`. `/api/health` is public; everything else under `/api` returns 401 without a valid token. Ergo authenticates with `ARISTOTLE_SERVICE_SECRET` (Secrets Manager placeholder `aristotle/ARISTOTLE_SERVICE_SECRET`, no value at first deploy). There is no Cognito user pool and no API Gateway JWT authorizer — Dynamic's issuer is not an OIDC discovery URL.
-
-After CloudFront is up, add the CloudFront origin (e.g. `https://dxxxx.cloudfront.net`) to **Allowed Origins (Security)** in the Dynamic console, and confirm **Email OTP** and **Embedded Wallets** are enabled.
-
-## Prerequisites on the Mac
-
-- AWS CLI v2, logged in as profile `clawd` (account `468325016687`)
-- [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
-- Node 20+ and the CDK CLI (`cd infra/cdk && npm ci` provides the local `aws-cdk`)
-- Docker (only to build and push the Ergo image)
-- `npm` (to build the frontend)
-
-Confirm the account before anything else:
+## Deploy
 
 ```bash
-aws sts get-caller-identity --profile clawd --region us-east-1
-# Account must be 468325016687
+fly deploy -a anton-bavxdg --ha=false     # --ha=false keeps it to one machine, because there is one volume
 ```
 
-## 1. Bootstrap CDK (once per account/region)
+The machine stays on. A proof can take half an hour, and a sleeping machine would cut it off. A deploy interrupts runs in progress, and they start over by themselves when the new version is up.
+
+## Secrets
+
+Set them in your own terminal, so they are not saved in the shell's history:
 
 ```bash
-cd infra/cdk
-npm ci
-npx cdk bootstrap aws://468325016687/us-east-1 --profile clawd
+read -s K && fly secrets set LEAN_PROVER_API_KEY="$K" -a anton-bavxdg; unset K
 ```
 
-## 2. Build and deploy the FastAPI backend (SAM, guided)
+| Name | Needed for | Looks like |
+|---|---|---|
+| `LEAN_PROVER_API_KEY` | every run | `lpk_…` or `lpw_…` |
+| `GATEWAY_API_KEY` | drafting Lean models | `mbg_live_…` |
+| `OPENROUTER_API_KEY` | drafting, if the gateway fails | `sk-or-…` |
+| `ANTON_SERVICE_SECRET` | `ergo/` and the smoke test | a long random string |
 
-From the repo root:
+`ANTON_OPERATORS` takes Dynamic user ids, separated by commas. They can see every project and have no limits. Leave it out and nobody can.
+
+## Domain and sign-in
+
+- DNS: `CNAME anton → anton-bavxdg.fly.dev`, set to **DNS only** in Cloudflare. Check it with `fly certs check anton.crust.trade`.
+- In the Dynamic dashboard, add `https://anton.crust.trade` under Security → Allowed Origins. Sign-in fails without it.
+
+## Check it
 
 ```bash
-sam validate --lint -t infra/sam/template.yaml
-sam build -t infra/sam/template.yaml
-
-sam deploy --guided --profile clawd --region us-east-1 \
-  --template-file .aws-sam/build/template.yaml
+curl https://anton.crust.trade/api/health
+curl -o /dev/null -w '%{http_code}\n' https://anton.crust.trade/api/runs        # 401 without signing in
+ANTON_SERVICE_SECRET=… python3 scripts/smoke.py https://anton.crust.trade       # a full run on a throwaway project
 ```
 
-When the guided prompts appear, use:
+## Coming from the version before 0.2
 
-| Prompt | Value |
-| --- | --- |
-| Stack Name | `aristotle-backend` |
-| AWS Region | `us-east-1` |
-| Parameter `AristotleMode` | `mock` |
-| Parameter `DefaultCapCredits` | `300` |
-| Parameter `MaxCapCredits` | `5000` |
-| Parameter `CorsOrigins` | `http://localhost:5173,http://127.0.0.1:5173` (add the CloudFront URL after step 4 and redeploy) |
-| Confirm changes / allow IAM / save samconfig | Yes, as you prefer |
+- Settings that started with the old name now start with `ANTON_`. The keys in the table above keep their names.
+- Projects on the volume stay. Records of old runs stay in the database but are not shown, because they came from a different prover.
+- The volume keeps its first name. Fly cannot rename one.
 
-Note the output **`ApiUrl`** (and `RunsTableName`).
+## Somewhere else
 
-## 3. Build and push the Ergo container, then deploy CDK
-
-```bash
-# Create the repo once
-aws ecr create-repository --repository-name aristotle-ergo \
-  --profile clawd --region us-east-1
-
-ACCOUNT=468325016687
-REGION=us-east-1
-REPO=$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/aristotle-ergo
-aws ecr get-login-password --profile clawd --region $REGION \
-  | docker login --username AWS --password-stdin $ACCOUNT.dkr.ecr.$REGION.amazonaws.com
-
-docker build -t $REPO:latest ergo
-docker push $REPO:latest
-
-API_URL=$(aws cloudformation describe-stacks --profile clawd --region us-east-1 \
-  --stack-name aristotle-backend \
-  --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
-
-cd infra/cdk
-npx cdk synth \
-  --context apiUrl=$API_URL \
-  --context imageUri=$REPO:latest
-
-npx cdk deploy AristotleFrontendErgo --profile clawd \
-  --context apiUrl=$API_URL \
-  --context imageUri=$REPO:latest
-```
-
-Note the outputs **`FrontendUrl`**, **`FrontendBucketName`**, and **`DistributionId`**.
-
-## 4. Upload the frontend and (optional) allow its origin on the API
-
-```bash
-cd ../..   # repo root
-cd frontend && npm ci && npm run build && cd ..
-
-BUCKET=   # FrontendBucketName from CDK
-DIST=     # DistributionId from CDK
-ORIGIN=   # FrontendUrl from CDK, e.g. https://dxxxxx.cloudfront.net
-
-aws s3 sync frontend/dist s3://$BUCKET --delete --profile clawd --region us-east-1
-aws cloudfront create-invalidation --distribution-id $DIST --paths "/*" \
-  --profile clawd --region us-east-1
-
-# Optional: still allow the CloudFront origin on the API for direct calls
-# (the UI itself uses same-origin `/api` via the CloudFront behavior).
-sam deploy --profile clawd --region us-east-1 --template-file .aws-sam/build/template.yaml \
-  --stack-name aristotle-backend --no-confirm-changeset \
-  --parameter-overrides AristotleMode=mock CorsOrigins="$ORIGIN,http://localhost:5173,http://127.0.0.1:5173"
-```
-
-Open `$ORIGIN`. The UI loads from CloudFront and calls `/api` on the same host (proxied to the SAM HTTP API). SSE streams may hit CloudFront's origin timeout; the UI already falls back to polling.
-
-## Rollback / teardown
-
-Empty the frontend bucket first (versioning is off; RETAIN would otherwise leave the bucket):
-
-```bash
-BUCKET=   # FrontendBucketName
-aws s3 rm s3://$BUCKET --recursive --profile clawd --region us-east-1
-
-cd infra/cdk
-npx cdk destroy AristotleFrontendErgo --profile clawd
-
-sam delete --stack-name aristotle-backend --profile clawd --region us-east-1
-
-# Optional: delete the ECR repo and leftover log groups
-aws ecr delete-repository --repository-name aristotle-ergo --force \
-  --profile clawd --region us-east-1
-```
-
-Secrets Manager placeholders are deleted with the CDK stack. If you stored a live key, delete or rotate it in the console too.
-
-To stop paying for the Fargate task without tearing everything down:
-
-```bash
-aws ecs update-service --cluster <ErgoClusterName> --service <ErgoService name> \
-  --desired-count 0 --profile clawd --region us-east-1
-```
-
-## Rough monthly cost at idle (us-east-1, list prices, late 2026)
-
-Assumes mock mode, almost no traffic, one Fargate task left running, empty DynamoDB, frontend under 10 MB.
-
-| Resource | Idle estimate |
-| --- | --- |
-| ECS Fargate 0.25 vCPU / 0.5 GB, 1 task, 730 h | **~$9.00** (CPU ~$7.40 + memory ~$1.60) |
-| Secrets Manager, 3 secrets | **~$1.20** ($0.40 each) |
-| CloudWatch Logs (quiet, 14-day retention) | **~$0–1** |
-| S3 (frontend) + CloudFront (no traffic) | **~$0–0.10** |
-| Lambda + HTTP API + DynamoDB on-demand | **~$0** at zero requests |
-| VPC (public subnets only, no NAT, no ALB) | **~$0** |
-| ECR image storage | **~$0.10** |
-| **Total, task left on** | **about $10–13 / month** |
-| **Total, Fargate desired count 0** | **about $1–2 / month** |
-
-A NAT gateway or an Application Load Balancer would add ~$16–32 each and are intentionally not used.
-
-## First live run (not part of this deploy)
-
-Still needs an explicit OK from the owner, per project:
-
-1. Keep the deployed `AristotleMode` at `mock` until that OK.
-2. Put the real `ARISTOTLE_API_KEY` into the Secrets Manager placeholder (`aristotle/ARISTOTLE_API_KEY`) from the Mac — never commit it. Put a long random value in `aristotle/ARISTOTLE_SERVICE_SECRET` and map it to `ARISTOTLE_SERVICE_SECRET` on both Lambda and the Ergo task (empty placeholders have no version, so do not attach them until they have a value).
-3. Attach that secret to the Lambda function (and only then set `AristotleMode=live` on a SAM redeploy). Map it as the env var `ARISTOTLE_API_KEY`; do not print it.
-4. Redeploy SAM with `CorsOrigins` still including the CloudFront URL, and `AristotleMode=live`.
-5. Confirm the credit cap (default 300, max 5000) and cancel-at-cap stay on.
-6. Approve disclosure and spend for that specific project in the UI (prepare → confirm) or via the Ergo ProjectGate token, then submit once.
+`docker compose up --build` runs the same image. Give it `/data` to keep and port 8000.

@@ -1,178 +1,123 @@
-import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { api, fmtCredits, type ContinuePayload, type GeneratedReport, type Health, type Prepared, type ProjectDetail, type Question, type Recheck } from "../api";
-import { ConfirmScreen, ErrorBox, PropertyTable, ReportView, RunBanner } from "../components";
-import { subscribeProjectStream } from "../stream";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api, type Bundle, type RunRow, type Setup } from "../api";
+import { ErrorBox, RunTable, useAction, when } from "../components";
 
-function QuestionCard({ projectId, q, onDone }: { projectId: string; q: Question; onDone: () => void }) {
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const send = async () => {
-    setBusy(true); setErr(null);
-    try { await api.answer(projectId, q.question_id, text); setText(""); onDone(); }
-    catch (e) { setErr((e as Error).message); }
-    finally { setBusy(false); }
-  };
-  return (
-    <div className="question">
-      <div className="muted small">Aristotle asks (verbatim):</div>
-      <pre className="verbatim">{q.content}</pre>
-      {q.suggestions.length > 0 && (
-        <div className="small muted">Aristotle's suggested options (for reference; type your own answer):
-          <ul>{q.suggestions.map((s, i) => <li key={i}><code>{s}</code></li>)}</ul>
-        </div>
-      )}
-      <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Your answer, sent exactly as typed" />
-      <button disabled={!text.trim() || busy} onClick={send}>{busy ? "Sending…" : "Send my answer"}</button>
-      <ErrorBox error={err} />
-    </div>
-  );
-}
+const MODEL = "proofs/Model.lean";
 
-export default function ProjectPage({ health }: { health: Health | null }) {
+export default function ProjectPage() {
   const { id = "" } = useParams();
-  const [d, setD] = useState<ProjectDetail | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [live, setLive] = useState<string>("");
-  const [follow, setFollow] = useState("");
-  const [cap, setCap] = useState<number>(health?.default_cap_credits ?? 300);
-  const [capOn, setCapOn] = useState(true);
-  const [prepared, setPrepared] = useState<{ p: ContinuePayload; prep: Prepared } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [recheck, setRecheck] = useState<Recheck | null>(null);
-  const [projReport, setProjReport] = useState<(GeneratedReport & { project_id: string }) | null>(null);
+  const go = useNavigate();
+  const { busy, error, act } = useAction();
+  const [b, setB] = useState<Bundle | null>(null);
+  const [runs, setRuns] = useState<RunRow[]>([]);
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [spec, setSpec] = useState("");
+  const [path, setPath] = useState("");
+  const [lean, setLean] = useState({ saved: "", text: "" });
 
-  const load = useCallback(() => {
-    api.project(id).then((x) => { setD(x); setErr(null); }).catch((e) => setErr(e.message));
-  }, [id]);
-  useEffect(load, [load]);
-  useEffect(() => { if (health) setCap(health.default_cap_credits); }, [health]);
-
-  // Live status: authenticated SSE from our backend (see stream.ts for why
-  // this is fetch-based, not EventSource), with a polling fallback.
+  const adopt = (next: Bundle) => { setB(next); setSpec(next.spec ?? ""); setPath((p) => (next.lean_files.includes(p) ? p : next.lean_files[0] ?? "")); };
   useEffect(() => {
-    if (!d?.run.running) return;
-    let poll: number | undefined;
-    const startPoll = () => { if (!poll) poll = window.setInterval(load, 5000); };
-    const unsubscribe = subscribeProjectStream(id, {
-      onStatus: (s) => {
-        setLive(`${s.run.status} · ${s.pending_questions} pending question(s)${s.cap_watch ? ` · spent ${fmtCredits(s.cap_watch.spent_credits)}/${fmtCredits(s.cap_watch.cap_credits)} (${s.cap_watch.state})` : ""}`);
-        load();
-      },
-      onDone: () => load(),
-      onFallback: startPoll,
-    });
-    return () => { unsubscribe(); if (poll) window.clearInterval(poll); };
-  }, [d?.run.running, id, load]);
+    void act("load", async () => { adopt(await api.bundle(id)); setRuns((await api.runs(id)).runs); });
+    api.setup().then(setSetup).catch(() => undefined);
+  }, [id, act]);
+  useEffect(() => {
+    let on = true;
+    setLean({ saved: "", text: "" });
+    if (path) api.file(id, path).then((f) => { if (on) setLean({ saved: f.text, text: f.text }); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [id, path]);
 
-  const propose = async (kind: "fix" | "resume") => {
-    try {
-      const r = await api.fixPrompt(id);
-      setFollow(kind === "fix" ? r.fix_prompt : r.resume_prompt);
-    } catch (e) { setErr((e as Error).message); }
-  };
-  const prepare = async () => {
-    const p: ContinuePayload = { project_id: id, prompt: follow, cap_credits: cap, cancel_at_cap: capOn, questions: true };
-    try { setPrepared({ p, prep: await api.prepareContinue(p) }); } catch (e) { setErr((e as Error).message); }
-  };
-  const confirm = async () => {
-    if (!prepared) return;
-    setBusy(true);
-    try { await api.continueRun(prepared.p, prepared.prep.confirmation_token); setPrepared(null); setFollow(""); load(); }
-    catch (e) { setErr((e as Error).message); setPrepared(null); }
-    finally { setBusy(false); }
-  };
-  const cancel = async () => {
-    if (!window.confirm("Cancel the running task?")) return;
-    try { await api.cancel(id); load(); } catch (e) { setErr((e as Error).message); }
-  };
+  if (!b) return <section><ErrorBox error={error} />{!error && <p className="muted">Loading…</p>}</section>;
+  const specChanged = spec !== (b.spec ?? ""), leanChanged = lean.text !== lean.saved;
+  const { approval } = b, clean = !!b.scan?.clean, hasLean = b.lean_files.length > 0;
+  const active = runs.find((r) => r.run.active);
+  const code = b.files.filter((f) => !f.path.endsWith(".lean") && !f.path.endsWith(".md"));
+  const blocked = !clean ? "Remove the secrets that were found first."
+    : specChanged || leanChanged ? "Save your changes first."
+    : !hasLean ? "Add a Lean file first."
+    : approval.spec_present && !approval.approved ? "Approve the rules first."
+    : active ? "A run is in progress."
+    : setup && !setup.prover.ready ? "The prover is not connected yet." : null;
+  const draft = (replace: boolean) => act("draft", async () => go(`/runs/${(await api.draftLean(id, replace)).id}`));
 
-  if (!d) return <section><ErrorBox error={err} />{!err && <p className="muted">Loading…</p>}</section>;
   return (
     <section>
-      <h2>{d.project.name ?? d.project.project_id}</h2>
-      <p className="small muted"><code>{d.project.project_id}</code>{!d.simulated && <> · <a href={d.project.web_url} target="_blank" rel="noreferrer">open in Aristotle</a></>}</p>
-      <ErrorBox error={err} />
-      {d.simulated && <div className="banner warn"><b>Simulated run.</b> Nothing here was verified. This server is in demo mode, and the statuses below are sample data.</div>}
-      <RunBanner run={d.run} />
-      {live && <p className="small">Live: {live}</p>}
-      {d.run.running && <button className="danger" onClick={cancel}>Cancel run</button>}
-      {d.cap_watch && (
-        <p className="small">Cap watcher: {d.cap_watch.state}, spent {fmtCredits(d.cap_watch.spent_credits)} of {fmtCredits(d.cap_watch.cap_credits)} credits, cancel-at-cap {d.cap_watch.cancel_at_cap ? "on" : "off"}.</p>
+      <div className="title"><h1>{b.name}</h1>
+        <button disabled={!!busy} onClick={() => {
+          if (window.confirm(`Delete ${b.name} and its files? Its run reports stay.`)) void act("delete", async () => { await api.deleteBundle(id); go("/"); });
+        }}>Delete</button>
+      </div>
+      <ErrorBox error={error} />
+      {!clean && (
+        <div className="banner err">
+          <b>Nothing will be sent anywhere.</b> {b.scan?.error ?? "These look like secrets. Remove them from your files and upload the project again."}
+          <ul>{b.scan?.findings.map((f, i) => <li key={i}>{f.rule} in <code>{f.file}{f.line ? `:${f.line}` : ""}</code></li>)}</ul>
+        </div>
       )}
+      {b.cargo?.ok === false && <div className="banner err">The crate does not build or fails its tests.<details><summary>Cargo output</summary><pre>{b.cargo.log}</pre></details></div>}
 
-      {d.questions.length > 0 && (
+      <h2><i>1</i> The rules</h2>
+      <p className="muted">What your program must always do. Each rule has a name, and the theorem with that name has to prove it.</p>
+      {approval.rules.length > 0 && !specChanged && (
+        <ol className="rules">{approval.rules.map((r) => <li key={r.name}><code>{r.name}</code> <span>{r.text}</span></li>)}</ol>
+      )}
+      {b.spec === null && <div className="row"><button disabled={!!busy} onClick={() => act("spec", async () => adopt(await api.draftSpec(id)))}>Start from a list of common rules</button></div>}
+      <details open={b.spec !== null && !approval.rules.length}>
+        <summary>Edit SPEC.md</summary>
+        <textarea aria-label="SPEC.md" rows={16} value={spec} onChange={(e) => setSpec(e.target.value)} placeholder="- **R-1 `rule_name`**: what must always hold" />
+        <div className="row"><button disabled={!specChanged || !!busy} onClick={() => act("spec", async () => adopt(await api.putSpec(id, spec)))}>Save the rules</button></div>
+      </details>
+
+      <h2><i>2</i> The Lean</h2>
+      {!hasLean && (
         <>
-          <h3>Questions from Aristotle ({d.questions.length})</h3>
-          {d.questions.map((q) => <QuestionCard key={q.question_id} projectId={id} q={q} onDone={load} />)}
+          <p className="muted">Anton proves Lean theorems, so other code needs a Lean model of what it does. A model can draft one from your code and rules.
+            You read it and fix it before anything is proved.</p>
+          <div className="row">
+            <button className="primary" disabled={!!busy || !clean || specChanged || !approval.rules.length || !code.length || !setup?.drafting || !!active} onClick={() => draft(false)}>
+              {busy === "draft" ? "Starting…" : "Draft a Lean model"}</button>
+            <button disabled={!!busy} onClick={() => act("lean", async () => adopt(await api.putLean(id, MODEL, "-- One theorem per rule, with the rule's name.\n")))}>Write it myself</button>
+          </div>
+          <p className="muted small">
+            {setup && !setup.drafting ? "Drafting is not connected yet." : !code.length ? "There is no code in this project to model." : !approval.rules.length ? "Write the rules first."
+              : "Drafting sends your code and rules to the language model behind Anton."}
+          </p>
+        </>
+      )}
+      {hasLean && (
+        <>
+          <p className="muted">Check that each theorem says what its rule says. If a statement is wrong, a proof of it is worth nothing.</p>
+          {b.lean_files.length > 1
+            ? <label className="pick">File <select value={path} disabled={leanChanged} onChange={(e) => setPath(e.target.value)}>{b.lean_files.map((f) => <option key={f}>{f}</option>)}</select></label>
+            : <p className="mono small">{path}</p>}
+          <textarea aria-label={path} className="code" rows={24} spellCheck={false} value={lean.text} onChange={(e) => setLean({ ...lean, text: e.target.value })} />
+          <div className="row">
+            <button disabled={!leanChanged || !!busy} onClick={() => act("lean", async () => { adopt(await api.putLean(id, path, lean.text)); setLean({ saved: lean.text, text: lean.text }); })}>Save the Lean</button>
+            {path === MODEL && setup?.drafting && code.length > 0 && !leanChanged && <button disabled={!!busy || !!active} onClick={() => { if (window.confirm("Replace this file with a new draft?")) void draft(true); }}>Draft it again</button>}
+          </div>
         </>
       )}
 
-      <h3>Properties</h3>
-      <p className="small">Overall: <b>{d.summary.overall}</b></p>
-      <PropertyTable props={d.properties} />
-
-      <h3>Counterexamples &amp; evidence</h3>
-      {d.counterexamples.length === 0 ? <p className="muted">None.</p> : d.counterexamples.map((c) => (
-        <div className="cex" key={c.name}>
-          <b><code>{c.name}</code></b> {c.status} {c.evidence && `(${c.evidence})`}
-          {c.why && <pre className="verbatim">{c.why}</pre>}
-          {c.artifacts.length > 0 && <ul className="small">{c.artifacts.map((a) => <li key={a}><code>{a}</code></li>)}</ul>}
-        </div>
+      <h2><i>3</i> Approve and prove</h2>
+      {approval.spec_present && (approval.approved && !specChanged && !leanChanged ? (
+        <div className="banner ok">Approved {when(approval.at)}. Any edit to the rules or the Lean ends the approval.</div>
+      ) : (
+        <>
+          <p className="muted">By approving, you say that these rules are the right ones and that the Lean says the same thing.</p>
+          <div className="row"><button disabled={!!busy || specChanged || leanChanged || !approval.rules.length || !hasLean} onClick={() => act("approve", async () => adopt(await api.approve(id, approval.hash)))}>
+            I have read them, approve</button></div>
+        </>
       ))}
+      <div className="row">
+        <button className="primary" disabled={!!blocked || !!busy} onClick={() => act("start", async () => go(`/runs/${(await api.start(id)).id}`))}>{busy === "start" ? "Starting…" : "Prove it"}</button>
+        {blocked && <span className="muted">{blocked}</span>}
+        {active && <Link to={`/runs/${active.id}`}>Follow it</Link>}
+      </div>
+      <p className="muted small">Your Lean files go to our own prover. It fills in open proofs, and the Lean kernel checks the result. You can close the page while it works.</p>
 
-      <h3>Independent re-check</h3>
-      <p className="small muted">Re-checks the Lean artifacts on this server, when Lean is installed there (hole scan, Lean kernel, axiom audit).
-        It can confirm or flag a PROVED property — it never upgrades a non-PROVED one.</p>
-      <button disabled={busy} onClick={async () => { setBusy(true); try { setRecheck(await api.reverify(id)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>
-        Re-check
-      </button>
-      {(recheck ?? d.recheck) && (
-        <div className="small">
-          <p>Status: <b>{(recheck ?? d.recheck)!.status}</b> — {(recheck ?? d.recheck)!.detail}</p>
-          <p>Kernel: {(recheck ?? d.recheck)!.kernel_check.available ? ((recheck ?? d.recheck)!.kernel_check.ok ? "accepted" : "FAILED") : "unavailable"} ·
-             Axiom audit: {(recheck ?? d.recheck)!.axiom_audit.available ? "done" : "unavailable"}</p>
-          <ul>{(recheck ?? d.recheck)!.per_property.map((p) => <li key={p.name}><code>{p.name}</code>: {p.harmonic_status} → recheck {p.recheck}</li>)}</ul>
-        </div>
-      )}
-
-      <h3>Report</h3>
-      <p className="small muted">Assembles this run's record, the property table exactly as returned, and any
-        local re-verification into a downloadable report. Report generation is a metered stage (ACU).</p>
-      <button disabled={busy} onClick={async () => { setBusy(true); try { setProjReport(await api.projectReport(id)); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } }}>
-        Generate report
-      </button>
-      {projReport && <ReportView report={projReport} filename={`anton-report-${id}.md`} />}
-
-      <h3>Artifacts</h3>
-      {d.artifacts.length === 0 ? <p className="muted">None listed.</p> : <ul className="small">{d.artifacts.map((a) => <li key={a}><code>{a}</code></li>)}</ul>}
-
-      <h3>Tasks</h3>
-      <table>
-        <thead><tr><th>Task</th><th>Status</th><th>Summary</th></tr></thead>
-        <tbody>{d.tasks.map((t) => (
-          <tr key={t.task_id}><td><code className="small">{t.task_id}</code></td><td>{t.status}{t.budget_failure_reason ? ` (${t.budget_failure_reason})` : ""}</td><td className="small"><pre className="verbatim">{t.output_summary ?? ""}</pre></td></tr>
-        ))}</tbody>
-      </table>
-
-      {!d.run.running && (
-        <>
-          <h3>Follow-up run (billed; needs your confirmation)</h3>
-          <p className="small muted">Proposals are text only. Nothing runs until you confirm. Fix proposals default to "propose, don't apply".</p>
-          <div className="row">
-            <button onClick={() => propose("fix")}>Propose fix prompt</button>
-            <button onClick={() => propose("resume")}>Propose resume prompt</button>
-          </div>
-          <textarea rows={4} value={follow} onChange={(e) => setFollow(e.target.value)} placeholder="Follow-up prompt" />
-          <div className="row">
-            <label>Credit cap <input type="number" min={1} max={health?.max_cap_credits} value={cap} onChange={(e) => setCap(Number(e.target.value))} /></label>
-            <label><input type="checkbox" checked={capOn} onChange={(e) => setCapOn(e.target.checked)} /> cancel at cap</label>
-            <button disabled={!follow.trim() || !!health?.halted} onClick={prepare}>Review…</button>
-          </div>
-          {prepared && <ConfirmScreen summary={prepared.prep.summary} busy={busy} onConfirm={confirm} onCancel={() => setPrepared(null)} />}
-        </>
-      )}
+      {runs.length > 0 && <><h2>Runs</h2><RunTable runs={runs} project={false} /></>}
+      <details><summary>All files ({b.files.length})</summary><ul className="small mono">{b.files.map((f) => <li key={f.path}>{f.path}</li>)}</ul></details>
     </section>
   );
 }

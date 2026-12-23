@@ -16,5 +16,4 @@ pub fn agent_spend(ctx: Context<AgentSpend>, amount: u64) -> Result<()> {
 ```
 
 The Anchor layer only (de)serializes accounts, checks `Signer`, and does the CPI
-for exactly the amount the core approved. Ask Aristotle in a follow-up task to
-verify that layer too, with this crate's properties as assumptions.
+for exactly the amount the core approved. The proofs do not cover that layer.

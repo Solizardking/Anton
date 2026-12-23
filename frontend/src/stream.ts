@@ -1,84 +1,37 @@
-// Live project status over Server-Sent Events, authenticated.
-//
-// Why not EventSource: it cannot send an Authorization header, and the
-// backend requires a Bearer token on every /api route (health aside) — so
-// the old EventSource stream always failed with 401 and ProjectPage
-// silently degraded to polling. fetch() can send the header, so we stream
-// with fetch and parse SSE frames ourselves. The Dynamic access token
-// travels only in the Authorization header, exactly like every api.ts
-// call — never in the URL, where it would land in logs.
+// Follows a run live. EventSource cannot send an Authorization header, so this reads the event stream with fetch. When
+// the stream keeps failing it asks for the run every few seconds instead.
+import { api, authHeaders, type Run } from "./api";
 
-import { dynamicClient } from "./dynamicClient";
-import type { CapWatch, RunView, Task } from "./api";
+const MAX_FAILURES = 3;
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
-export interface ProjectStatusEvent {
-  run: RunView;
-  summary: { counts: Record<string, number>; all_proved: boolean; overall: string };
-  pending_questions: number;
-  cap_watch: CapWatch | null;
-  latest_task: Task | null;
-}
-
-export interface ProjectStreamHandlers {
-  onStatus: (s: ProjectStatusEvent) => void;
-  onDone: () => void;
-  // Streaming gave up after retries; the caller should poll instead.
-  onFallback: () => void;
-}
-
-const MAX_RETRIES = 3;
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const t = window.setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => { window.clearTimeout(t); reject(new Error("aborted")); }, { once: true });
-  });
-}
-
-// Subscribes to /api/projects/{id}/stream. Returns an unsubscribe function.
-// Reconnects with backoff when the stream drops; after MAX_RETRIES failed
-// attempts it calls onFallback once and stops. A server "done" event ends
-// the subscription cleanly via onDone.
-export function subscribeProjectStream(id: string, handlers: ProjectStreamHandlers): () => void {
+/** Calls onRun with every new version of the run until it is over. Returns a function that stops following. */
+export function followRun(runId: string, onRun: (run: Run) => void, onError: (message: string) => void): () => void {
   const ctrl = new AbortController();
-  let failures = 0;
-  let finished = false;
+  let over = false;
+  const show = (run: Run) => { if (!ctrl.signal.aborted) { onRun(run); over = !run.run.active; } };
 
-  const run = async () => {
-    while (!ctrl.signal.aborted && !finished) {
+  void (async () => {
+    let failures = 0;
+    while (!ctrl.signal.aborted && !over) {
       try {
-        const headers: Record<string, string> = {};
-        // Read the token fresh on every attempt: a reconnect after the SDK
-        // rotates the access token should use the new one.
-        const token = dynamicClient.token;
-        if (token) headers["Authorization"] = `Bearer ${token}`;
-        const r = await fetch(`/api/projects/${encodeURIComponent(id)}/stream`, { headers, signal: ctrl.signal });
-        if (!r.ok || !r.body) throw new Error(`stream failed: ${r.status}`);
-        await readSse(r.body, (event, data) => {
-          if (event === "status") {
-            failures = 0;
-            handlers.onStatus(JSON.parse(data) as ProjectStatusEvent);
-          } else if (event === "done") {
-            finished = true;
-            handlers.onDone();
-          } else if (event === "error") {
-            // The backend keeps the stream open after a transient error
-            // event; EventSource surfaced these via onerror, which the old
-            // code treated as a stream failure. Do the same: reconnect.
-            throw new Error("stream error event");
-          }
-        });
-        if (!finished) throw new Error("stream ended");
-      } catch {
-        if (ctrl.signal.aborted || finished) return;
+        if (failures < MAX_FAILURES) {
+          const r = await fetch(`/api/runs/${encodeURIComponent(runId)}/stream`, { headers: authHeaders(), signal: ctrl.signal });
+          if (!r.ok || !r.body) throw new Error(String(r.status));
+          await readSse(r.body, (event, data) => { if (event === "run") { failures = 0; show(JSON.parse(data) as Run); } });
+          if (!over) throw new Error("the stream ended early");
+        } else {
+          show(await api.run(runId));
+          if (!over) await wait(4000);
+        }
+      } catch (e) {
+        if (ctrl.signal.aborted) return;
         failures += 1;
-        if (failures > MAX_RETRIES) { handlers.onFallback(); return; }
-        try { await sleep(Math.min(1000 * 2 ** (failures - 1), 8000), ctrl.signal); }
-        catch { return; }
+        if (failures > MAX_FAILURES + 2) { onError((e as Error).message); return; }
+        await wait(1000 * failures);
       }
     }
-  };
-  void run();
+  })();
   return () => ctrl.abort();
 }
 

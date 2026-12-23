@@ -1,52 +1,36 @@
-# fly.toml app configuration file generated for anton-bavxdg on 2026-12-23T03:15:16Z
-#
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
-
-app = 'anton-bavxdg'
-primary_region = 'iad'
+# Live at https://anton.crust.trade. See DEPLOY.md.
+app = "anton-bavxdg"
+primary_region = "iad"
 
 [build]
-  dockerfile = 'Dockerfile.fly'
+  dockerfile = "Dockerfile"
 
 [env]
-  ARISTOTLE_APP_CORS_ORIGINS = 'https://anton.crust.trade,https://anton.clawdcompute.us,https://aristotle.clawdcompute.us,https://aristotle-agent.fly.dev'
-  ARISTOTLE_APP_DATA_DIR = '/data'
-  ARISTOTLE_APP_HOST = '0.0.0.0'
-  ARISTOTLE_APP_PORT = '8000'
-  ARISTOTLE_APP_STATIC_DIR = '/app/static'
-  ARISTOTLE_BACKEND_URL = 'http://127.0.0.1:8000'
-  ARISTOTLE_DEFAULT_CAP_CREDITS = '300'
-  ARISTOTLE_MAX_CAP_CREDITS = '5000'
-  ARISTOTLE_MODE = 'mock'
-  ARISTOTLE_PROVER_ONLY = 'true'
-  ARISTOTLE_REQUIRE_PROVER_FIRST = 'true'
-  CLAWD_CLEF_MODEL = 'openrouter/cloudflare/clef'
-  CLAWD_CODEGEN_MODEL = 'claude-opus-5-5'
-  CLAWD_GATEWAY_URL = 'https://gateway.clawdcompute.us'
-  DYNAMIC_ENVIRONMENT_ID = '70790161-7909-43dc-9d2b-47c67956d943'
-  ERGO_HEALTH_ADDR = '127.0.0.1:8081'
-  LEAN_PROVER_URL = 'https://prover.clawdcompute.us'
+  ANTON_CORS_ORIGINS = "https://anton.crust.trade,https://anton-bavxdg.fly.dev"
+  CLAWD_GATEWAY_URL = "https://gateway.clawdcompute.us"
+  CLAWD_CODEGEN_MODEL = "claude-opus-5-5"
+  LEAN_PROVER_URL = "https://prover.clawdcompute.us"
+  DYNAMIC_ENVIRONMENT_ID = "70790161-7909-43dc-9d2b-47c67956d943"
 
 [[mounts]]
-  source = 'aristotle_data'
-  destination = '/data'
-  initial_size = '1gb'
+  source = "aristotle_data" # the volume's name from the first deploy; a volume cannot be renamed
+  destination = "/data"
 
 [http_service]
-  internal_port = 8000
+  internal_port = 8000 # ANTON_PORT. Fly's launch page suggests 8080, which takes the site down.
   force_https = true
-  auto_stop_machines = 'stop'
+  # Always on: a proof can run for half an hour after its page is closed, and a stopped machine would cut it off.
+  auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
   [[http_service.checks]]
-    interval = '30s'
-    timeout = '5s'
-    grace_period = '30s'
-    method = 'GET'
-    path = '/api/health'
+    method = "GET"
+    path = "/api/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
 
 [[vm]]
-  size = 'shared-cpu-1x'
-  memory = '256mb'
+  size = "shared-cpu-1x"
+  memory = "256mb"

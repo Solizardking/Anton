@@ -1,27 +1,23 @@
-# Verify `risk_vault`: the trading agent's spend vault
+# Rules for `risk_vault`: a trading agent's spend vault
 
-Target: the crate in this directory, `src/lib.rs`, built with `overflow-checks = true`
-(release profile) and no features. Entry points: every `pub fn` on `Vault`.
-Model: each Solana instruction calls exactly one of these methods on the deserialized
-account; an attacker controls the signer, amounts and call order, but `now` is
-non-decreasing across calls.
+The program is `src/lib.rs`, built with `overflow-checks = true`. Its entry points are its `pub fn`s. Whoever calls them
+chooses the signer, the amounts and the order of the calls.
 
-## Requirements
+## Rules
 
-- **R-1 `no_panic`**: No public function in src/lib.rs panics or overflows for any inputs and any reachable Vault state.
-- **R-2 `daily_cap_invariant`**: In src/lib.rs, starting from Vault::new and for any sequence of calls to every public method with arbitrary signers, amounts and non-decreasing `now`, spent_today never exceeds MAX_DAILY (2000000000). Callers pass a `now` that comes from the Solana Clock sysvar.
-- **R-3 `trade_cap`**: agent_spend returns Err(OverTradeCap) and leaves the Vault unchanged whenever amount > MAX_TRADE (500000000).
-- **R-4 `error_is_noop`**: For every public method, when it returns Err, the Vault is identical to its state before the call.
-- **R-5 `agent_auth`**: agent_spend and agent_settle return Err(Unauthorized) and change nothing unless signer == agent.
-- **R-6 `owner_auth`**: withdraw, set_paused and reset_breaker return Err(Unauthorized) and change nothing unless signer == owner.
-- **R-7 `breaker_trips`**: After agent_settle records losses within one day window totalling at least MAX_DAILY_LOSS (1000000000), tripped is true, and every later agent_spend returns Err(Tripped) until the owner calls reset_breaker.
-- **R-8 `paused_blocks_agent`**: While paused is true, agent_spend returns Err(Paused) and changes nothing.
-- **R-9 `owner_exit`**: withdraw by the owner of any amount <= balance succeeds regardless of paused and tripped, and decreases balance by exactly that amount.
-- **R-10 `conservation`**: balance changes only by: +amount on deposit, -amount on withdraw and agent_spend, +proceeds on agent_settle. No other method changes balance.
-- **R-11 `window_monotone`**: day_start never decreases, and a call with now < day_start returns Err(ClockWentBackwards) and changes nothing.
+- **R-1 `no_panic`**: No public function panics, for any arguments and any state.
+- **R-2 `daily_cap_invariant`**: Starting from Vault::new, no sequence of calls gets spent_today above MAX_DAILY (2000000000).
+- **R-3 `trade_cap`**: agent_spend with an amount above MAX_TRADE (500000000) always fails and changes nothing. The error is OverTradeCap, unless the signer, pause or breaker check fails first.
+- **R-4 `error_is_noop`**: When a public method returns Err, the vault is exactly as it was before the call.
+- **R-5 `agent_auth`**: agent_spend and agent_settle return Err(Unauthorized) and change nothing unless the signer is the agent.
+- **R-6 `owner_auth`**: withdraw, set_paused and reset_breaker return Err(Unauthorized) and change nothing unless the signer is the owner.
+- **R-7 `breaker_trips`**: Once the day's recorded losses reach MAX_DAILY_LOSS (1000000000), tripped is true. It stays true until the owner calls reset_breaker, and while it is true every agent_spend fails.
+- **R-8 `paused_blocks_agent`**: While the vault is paused, agent_spend by the agent returns Err(Paused) and changes nothing.
+- **R-9 `owner_exit`**: The owner can withdraw any nonzero amount up to the balance, paused or tripped or not, and the balance falls by exactly that amount.
+- **R-10 `conservation`**: The balance changes by +amount on deposit, -amount on withdraw and agent_spend, and +proceeds on agent_settle. No other method changes it.
+- **R-11 `window_monotone`**: day_start never decreases, and the agent can neither spend nor settle with a clock from before day_start.
 
-## Evidence wanted back
+## How these are checked
 
-- A program that reproduces each counterexample.
-- Every assumption you added.
-- Any function no property reaches.
+`proofs/Vault.lean` models `src/lib.rs` and has one theorem per rule, with the same name. A proof there is about the
+model. The model was written by hand to follow the Rust, so read them side by side before you rely on it.

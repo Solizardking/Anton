@@ -1,6 +1,6 @@
 # Contributing to Son of Anton
 
-This is the developer entry point for the local mathematical proof prototype in Son of Anton. Son of Anton is an independent Clawd project; it is not a Harmonic product.
+This is the developer entry point for the local mathematical proof prototype in Son of Anton. It is an independent Clawd project.
 
 This guide deliberately covers only reviewed, synthetic Lean model fixtures. It is not a guide to running the hosted application, uploading projects, external proof services, security assessments, wallets, trading, billing, or deployment. The repository is a development workspace, not a public release announcement.
 
@@ -21,9 +21,9 @@ From the repository root, on the branch being reviewed, use a fresh temporary ou
 LEAN_BIN=$(ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0 elan which lean)
 "$LEAN_BIN" --version
 PROOF_OUT=$(mktemp -d)
-python3 -m aristotle_solana.crust_agent run credit-identity \
+python3 -m anton.crust_agent run credit-identity \
   --lean "$LEAN_BIN" --budget 2 --out "$PROOF_OUT/identity.json"
-python3 -m aristotle_solana.crust_agent verify-proof "$PROOF_OUT/identity.json" \
+python3 -m anton.crust_agent verify-proof "$PROOF_OUT/identity.json" \
   --lean "$LEAN_BIN"
 ```
 

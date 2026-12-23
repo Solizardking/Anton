@@ -9,6 +9,20 @@ import React from "react";
 
 const INLINE_RE = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\n]+\*|\[[^\]]+\]\([^)\s]+\))/g;
 
+// The paper marks how real each part is. The icon repeats the word, so colour is never the only sign.
+const LABELS: Record<string, string> = { LIVE: "●", TEST: "◐", MODEL: "∎", DESIGN: "○" };
+
+// The same anchors GitHub makes, so links inside a document work in both places.
+export const slug = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
+
+export function contents(source: string): string[] {
+  let code = false;
+  return source.split(/\r?\n/).flatMap((line) => {
+    if (line.trimStart().startsWith("```")) code = !code;
+    return !code && line.startsWith("## ") ? [line.slice(3).trim()] : [];
+  });
+}
+
 export function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const parts = text.split(INLINE_RE);
   return parts.map((part, i) => {
@@ -18,6 +32,8 @@ export function renderInline(text: string, keyPrefix: string): React.ReactNode[]
       return <code key={key}>{part.slice(1, -1)}</code>;
     }
     if (part.startsWith("**") && part.endsWith("**")) {
+      const label = part.slice(2, -2).replace(/\.$/, "");
+      if (label in LABELS) return <span key={key} className={`label label-${label.toLowerCase()}`}>{LABELS[label]} {label}</span>;
       return <strong key={key}>{renderInline(part.slice(2, -2), key)}</strong>;
     }
     if (part.startsWith("*") && part.endsWith("*") && part.length >= 2) {
@@ -25,8 +41,9 @@ export function renderInline(text: string, keyPrefix: string): React.ReactNode[]
     }
     const link = part.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
     if (link) {
+      const here = link[2].startsWith("#");
       return (
-        <a key={key} href={link[2]} target="_blank" rel="noreferrer">
+        <a key={key} href={link[2]} target={here ? undefined : "_blank"} rel={here ? undefined : "noreferrer"}>
           {renderInline(link[1], key)}
         </a>
       );
@@ -112,8 +129,8 @@ export default function Markdown({ source }: { source: string }) {
       const level = h[1].length;
       const text = renderInline(h[2], key());
       if (level === 1) blocks.push(<h1 key={key()}>{text}</h1>);
-      else if (level === 2) blocks.push(<h2 key={key()}>{text}</h2>);
-      else if (level === 3) blocks.push(<h3 key={key()}>{text}</h3>);
+      else if (level === 2) blocks.push(<h2 key={key()} id={slug(h[2])}>{text}</h2>);
+      else if (level === 3) blocks.push(<h3 key={key()} id={slug(h[2])}>{text}</h3>);
       else blocks.push(<h4 key={key()}>{text}</h4>);
       i++;
       continue;

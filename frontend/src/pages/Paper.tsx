@@ -1,11 +1,8 @@
-import Markdown, { Inline } from "../components/Markdown";
+import Markdown, { Inline, contents, slug } from "../components/Markdown";
 import paperSource from "../assets/CLAWD_PAPER.md?raw";
 
-// The Paper page: the project's own manifesto + paper, reproduced exactly as
-// the dev provided them. This is project literature — it carries no
-// verification claim of any kind. The only formally verified item in this app
-// is the Son of Anton accounting-machine model, stated with its claim ceiling
-// in the verify flow; nothing on this page is part of that result.
+// The manifesto (six slides) and the paper. The paper's source is docs/CLAWD_PAPER.md; the copy imported here must match
+// it, and a test checks that. The theorems the paper names are in public/reference/clawd-paper.lean.
 
 type Block = { p: string } | { ul: string[] } | { ol: string[] };
 type Slide = { title: string; blocks: Block[] };
@@ -36,9 +33,9 @@ const SLIDES: Slide[] = [
     title: "Introducing CLAWD ($CLAWD)",
     blocks: [
       { p: "**The Currency of the Machine.**" },
-      { ul: ["**Base Layer**: Solana (Proof of History = Time is absolute).",
-              "**Consensus**: Trident (PoH + PoS + PoW for fair distribution).",
-              "**Supply**: 21 Billion. Mathematical certainty."] },
+      { ul: ["**Base Layer**: Solana. Final in a blink.",
+              "**Authority**: None. Nobody can mint more. Nobody can freeze yours.",
+              "**Supply**: 772.7 million, and it can only fall. Mathematical certainty: we proved it."] },
       { p: "It is not \"crypto.\" It is **digital thermodynamics**." },
     ],
   },
@@ -47,7 +44,7 @@ const SLIDES: Slide[] = [
     blocks: [
       { p: "**The Agent Architecture.**" },
       { ul: ["**Input**: Market data, on-chain signals, meme velocity.",
-              "**Processing**: Recursive neural networks (Anton's legacy).",
+              "**Processing**: A model that guesses, inside limits that don't.",
               "**Output**: Alpha. Trade execution. Economic warfare against inefficiency."] },
       { p: "We are not building a \"bot.\" We are building a **synthetic organism** that feeds on volatility." },
     ],
@@ -93,8 +90,8 @@ export default function Paper() {
       </figure>
 
       <p className="muted">
-        This page is the project's own paper and manifesto, reproduced as provided. It is a statement of
-        the project's intent — not a verification result, and nothing on it has been proved by this app.
+        The manifesto is the attitude. The paper is the detail: what is live, what is only being tested, and what is still
+        an idea.
       </p>
 
       <h2>The Manifesto — in six slides</h2>
@@ -110,16 +107,22 @@ export default function Paper() {
 
       <h2>The Paper</h2>
       <p className="muted small">
-        Source of record: <code>docs/CLAWD_PAPER.md</code> in this repository, reproduced verbatim below.
+        Second edition. Its thirteen theorems are in{" "}
+        <a href="/reference/clawd-paper.lean" target="_blank" rel="noreferrer">one Lean file</a> that you can check yourself.
       </p>
+      <nav className="card contents" aria-label="Contents of the paper">
+        <ul>
+          {contents(paperSource).map((heading) => <li key={heading}><a href={`#${slug(heading)}`}>{heading}</a></li>)}
+        </ul>
+      </nav>
       <Markdown source={paperSource} />
 
       <div className="banner info">
         Historical reference: the project's first code sketch is kept in this repo at{" "}
         <code>docs/reference/son_of_anton_sketch.rs</code> (
         <a href="/reference/son_of_anton_sketch.rs" target="_blank" rel="noreferrer">view the early sketch</a>
-        ) — <b>early sketch — not the verified program</b>. It predates the program that was modelled and
-        proved in the verify flow, differs from it materially (placeholder program ID, unchecked
+        ) — <b>an early sketch, never verified</b>. It predates the program in Anton's Son of Anton
+        preset, differs from it materially (placeholder program ID, unchecked
         arithmetic, no agent registry), and is covered by no verification result. See{" "}
         <code>docs/reference/README.md</code> for the full divergence note.
       </div>
