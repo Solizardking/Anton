@@ -1,19 +1,10 @@
-# Son of Anton — the formal-verification operator agent
+# Anton — Clawd's Formal Verification Agent
 
-**Son of Anton** is a Clawd fleet specialist agent that operates Harmonic's
-Aristotle formal-verification platform for the dev: it takes Solana / Rust
-programs from survey → spec → bundle → submission → verdict, under hard
-rails (per-project disclosure approval, no unasked credit spend, verdicts
-reported exactly as returned).
+**Anton** is a specialized formal-verification agent within the Clawd fleet. Designed for Solana and Rust developers, Anton orchestrates the verification lifecycle from source survey and formal specification to proof bundling, submission, and verdict reporting.
 
-It is an **operator agent built on Harmonic's platform — not a Harmonic
-product**. The agent's name is Son of Anton; "Aristotle" in this repo names
-the Harmonic platform/lane it operates (and the package names
-`aristotle_api` / `aristotle_solana`, which are unchanged). Repo:
-Solizardking/aristotle-agent (a rename to `son-of-anton` was ordered but
-that name is already taken by an existing repo, so the GitHub name stands). and not affiliated with Harmonic beyond being a customer of
-their prover. The name is the platform it operates; the manifest says so
-plainly, and so should anything published about it.
+Anton uses Clawd's own prover first and can optionally operate Harmonic's Aristotle platform. Project-specific disclosure requires explicit approval, credits cannot be spent without authorization, and verdicts are reported without overstating their guarantees.
+
+Anton is an independent Clawd operator agent, not a Harmonic product. Existing SDK, package, CLI, configuration and manifest identifiers retain their current names for compatibility. Repository: [Solizardking/Anton](https://github.com/Solizardking/Anton).
 
 ## Files in this package
 
@@ -58,7 +49,7 @@ literature — it carries no verification claim. `docs/reference/son_of_anton_sk
 code sketch, kept as a labelled historical reference only (see `docs/reference/README.md`): it is **not** the
 verified program and no verification result covers it.
 
-**The complete front-end experience (Son of Anton):** the dashboard is the landing page — target matrix
+**The complete front-end experience (Anton):** the dashboard is the landing page — target matrix
 (Solana / EVM / Rust / Lean), the six-step workflow (survey → draft spec → approve spec → prove →
 re-verify → report), live service status for our prover surfaces (prove/prover/lean.clawdcompute.us,
 from `/api/prover` + `/api/health`), an ACU pricing summary, projects, and run history from run records.
@@ -139,7 +130,7 @@ The UI uses Dynamic (email OTP + EVM / Solana / Bitcoin wallets) and sends the D
 | `POST /runs/continue/prepare` → `POST /runs/continue` | Billed follow-up task on an existing project, same gate. |
 | `GET /runs/watchers` | Cap watchers and an audit list of billed actions taken through this server. |
 | `GET /runs/records`, `GET /runs/records/{id}` | Persisted run records (SQLite locally; DynamoDB when `ARISTOTLE_RUNS_TABLE` is set). |
-| `GET /bundles/{id}/spec-approval`, `POST /bundles/{id}/spec/approve` | Son of Anton spec-approval gate (Phase 1): current approval state; approve the current SPEC.md (hash-bound, approver recorded). Editing SPEC.md invalidates it. |
+| `GET /bundles/{id}/spec-approval`, `POST /bundles/{id}/spec/approve` | Anton spec-approval gate (Phase 1): current approval state; approve the current SPEC.md (hash-bound, approver recorded). Editing SPEC.md invalidates it. |
 | `POST /bundles/{id}/draft-spec` | Deterministic template draft SPEC.md (Solana/EVM/Rust/Lean). Never auto-approved. |
 | `POST /projects/{id}/reverify` | Phase 2 independent local Lean re-verification; report stored on the run record. Never upgrades a non-PROVED property. |
 | `GET /api/pricing`, `POST /api/pricing/estimate`, `GET /api/templates/{target}` | ACU pricing/estimator and the target property templates (see Pricing). |
@@ -214,7 +205,7 @@ The private repo **Solizardking/harmonic-grant** (local tree
   ceremony, both prover tracks, the Aristotle pilot bundle + results).
 - `certora/` — the sister track's suites and toolchain pin sheet.
 - `skills/harmonic-aristotle/` — the in-repo copy of the operating skill.
-- `agents/aristotle/` — this package's in-repo copy.
+- `agents/aristotle/` — the legacy path for this package's in-repo copy.
 
 Per-run memory lives in a project record file beside each spec (the
 pilot README's shape): IDs, balances, bundle hash, scan result, dry-run
@@ -248,7 +239,7 @@ its own per-project approval regardless.
 
 ## Pricing — ACU metering, settled on SVM (Solana)
 
-Son of Anton meters work in **ACUs** over three stages (spec drafting,
+Anton meters work in **ACUs** over three stages (spec drafting,
 proof search, report generation). **1 ACU = $0.20 USD.** Anchors (dev,
 2026-12-05): spec drafting for a small project = **25–50 ACUs ($5–$10)**;
 proving **10 safety properties on a sample ERC20 = 500–1,000 ACUs
