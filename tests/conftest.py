@@ -7,7 +7,7 @@ import socket
 import pytest
 from fastapi.testclient import TestClient
 
-from anton_api.config import DEFAULT_DYNAMIC_ENVIRONMENT_ID, Settings
+from anton_api.config import Settings
 from anton_api.main import create_app
 from fakes import FakeProver, wait
 
@@ -33,6 +33,7 @@ def no_network(monkeypatch):
 _AUTH_KEY = None
 _AUTH_JWKS = None
 TEST_DYNAMIC_SUB = "test-user-1"
+TEST_DYNAMIC_ENV = "test-environment"
 
 
 def _auth_pair():
@@ -61,7 +62,7 @@ def sign_test_token(**claims) -> str:
 
     key, _ = _auth_pair()
     now = int(time.time())
-    env = DEFAULT_DYNAMIC_ENVIRONMENT_ID
+    env = TEST_DYNAMIC_ENV
     payload = {
         "iss": f"app.dynamicauth.com/{env}",
         "aud": env,
@@ -77,7 +78,7 @@ def sign_test_token(**claims) -> str:
 @pytest.fixture
 def settings(tmp_path):
     _, jwks = _auth_pair()
-    env = DEFAULT_DYNAMIC_ENVIRONMENT_ID
+    env = TEST_DYNAMIC_ENV
     return Settings(
         data_dir=tmp_path / "data",
         stream_interval_seconds=0.02,

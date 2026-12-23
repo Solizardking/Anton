@@ -53,3 +53,20 @@ def test_incomplete_scope_is_401(raw_client):
     tok = sign_test_token(scope="requiresAdditionalAuth")
     r = raw_client.get("/api/runs", headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 401
+
+
+def test_nobody_can_sign_in_until_it_is_set_up(raw_client, settings, auth_token):
+    settings.dynamic_environment_id = ""
+    r = raw_client.get("/api/runs", headers={"Authorization": f"Bearer {auth_token}"})
+    assert r.status_code == 401
+    assert "not set up" in r.json()["detail"]
+
+
+def test_there_is_no_built_in_sign_in(monkeypatch):
+    from anton_api.config import Settings
+    for name in ("DYNAMIC_ENVIRONMENT_ID", "DYNAMIC_ISSUER", "DYNAMIC_AUDIENCE", "DYNAMIC_JWKS_URL", "DYNAMIC_JWKS_JSON"):
+        monkeypatch.delenv(name, raising=False)
+    s = Settings.from_env()
+    assert (s.dynamic_environment_id, s.dynamic_issuer, s.dynamic_audience, s.dynamic_jwks_url) == ("", "", "", "")
+    monkeypatch.setenv("DYNAMIC_ENVIRONMENT_ID", "abc")
+    assert Settings.from_env().dynamic_issuer == "app.dynamicauth.com/abc"
