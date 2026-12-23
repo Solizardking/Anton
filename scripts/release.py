@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from anton_api.secrets_scan import RULES, SENSITIVE_NAMES  # noqa: E402
 
-HOSTED = {"DEPLOY.md", "fly.toml"}  # how our own site is run
+HOSTED = {"DEPLOY.md", "fly.toml", "docs/PUBLICATION-CHECKLIST.md"}  # how we run our own site and releases
 PRIVATE = [
     ("id", re.compile(r"\b(?!0{8}-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")),
     ("home-folder", re.compile(r"/Users/\w+|/home/(?!app\b)\w+|~/\w+")),
