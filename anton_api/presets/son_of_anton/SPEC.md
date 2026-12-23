@@ -1,10 +1,9 @@
-# SPEC — Son of Anton program (preset, from a survey on 2026-12-05)
+# SPEC — Son of Anton program
 
-> Preset status: **assessment: VERIFY WITH CONDITIONS** — not production-ready.
+> An example to verify, not ready for real funds.
 > Target pinned: Solizardking/son_of_anton_program @ 6739080, single file
 > programs/son_of_anton_program/src/lib.rs (219 lines, Anchor 0.30.1).
-> The app-repo sketch (sonofanton/son_of_anton.rs) is NOT the program and is
-> excluded as a verification target.
+> The sketch in docs/reference/ is a different program.
 
 ## Headline findings (surfaced, not hidden)
 
@@ -14,10 +13,10 @@
   DFlow goes here"). Tracked balance and actual vault lamports diverge after
   the first trade; lamports leave only via purge. Property P1b states this
   formally instead of hiding it.
-- **Program-ID discrepancy UNRESOLVED:** declare_id! / README name
+- **Two program ids, neither on mainnet:** declare_id! / README name
   2eAYPYKbawLyNjEBiuzmXCsiAmKggKvyVLdTf98xubjf, while Anchor.toml
   [programs.mainnet] names Dykb6tCkmTgZvJphjVMGnc3NnD24KWGxPP5sB3xu8rK2.
-  Deployment / value-at-risk were NOT checked on-chain.
+  On 23 December 2026 neither address had an account on mainnet.
 - Authority is root by design: it alone manages agents and purge drains
   everything to authority. That is a trust assumption, not a property.
 
@@ -34,7 +33,7 @@
 - **R-9 `pda_seed_integrity`**: [authority] (P8, SPLIT) At init the vault address is the PDA of [b"anton_vault", authority, anton_seed] with the recorded bump, and authority and anton_seed are immutable after init. FLAGGED: post-init instructions carry no seeds constraints, so derivation for later instructions is not enforced as written — expect this property to come back split (immutability holds, post-init derivation flagged).
 - **R-10 `honest_user_progress`**: [progress] (P9) A registered agent with the correct nonce and sufficient tracked balance can always execute a trade; the authority can always purge; anyone with funds can deposit (Clock sysvar taken as a stated assumption).
 
-## Crossed out (from the assessment — do not re-add silently)
+## Left out on purpose
 
 - P5 authority impotence: FALSE by design (authority can purge and drain
   everything). Replaced by P4 management gating + the root-trust assumption.
@@ -44,6 +43,5 @@
 
 - System Program transfer (deposit CPI), PDA derivation, and the Clock
   sysvar are taken as stated/modelled contracts; CPI-called programs are not
-  verified. Anchor generated code is in the model boundary as documented in
-  specs/SOLANA-EVM-VERIFYING-SPEC.md.
+  verified, and neither is the code that Anchor generates.
 - Only PROVED is a pass. Anything else is UNRESOLVED, and says nothing about security.

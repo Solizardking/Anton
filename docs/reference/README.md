@@ -1,8 +1,8 @@
-# Historical reference — NOT the verified program
+# Historical reference: an early sketch
 
 ## `son_of_anton_sketch.rs` — early sketch, kept for reference only
 
-This file is the dev's original Son of Anton sketch, preserved verbatim as a
+This file is the original Son of Anton sketch, preserved verbatim as a
 historical reference. **It is not the program that was formally verified, it is
 not a verification target or preset in this app, and no verification result in
 this repository covers it.**
