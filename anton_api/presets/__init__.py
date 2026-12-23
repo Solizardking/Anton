@@ -17,14 +17,14 @@ def son_of_anton() -> dict:
     return {
         "id": "son-of-anton",
         "name": "The Son of Anton program",
-        "assessment": "Surveyed on 2026-12-05: worth verifying, not production-ready.",
+        "assessment": "An example to verify, not ready for real funds.",
         "target": {"repo": "Solizardking/son_of_anton_program", "commit": "6739080", "file": "programs/son_of_anton_program/src/lib.rs",
                    "lines": 219, "framework": "Anchor 0.30.1", "instructions": 6},
         "findings": [
             "execute_trade moves no funds. The swap is a comment, so the tracked balance and the real lamports part ways after the first "
             "trade, and lamports only ever leave through purge.",
             "The program ID differs between the source and README (2eAYPYKbawLyNjEBiuzmXCsiAmKggKvyVLdTf98xubjf) and Anchor.toml "
-            "(Dykb6tCkmTgZvJphjVMGnc3NnD24KWGxPP5sB3xu8rK2). Neither was checked on chain.",
+            "(Dykb6tCkmTgZvJphjVMGnc3NnD24KWGxPP5sB3xu8rK2). On 23 December 2026 neither address had an account on mainnet.",
             "The authority controls everything by design: it manages the agents, and purge sends it the whole vault. That is a trust "
             "assumption, not a property.",
         ],

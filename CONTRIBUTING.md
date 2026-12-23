@@ -2,11 +2,10 @@
 
 This is the developer entry point for the local mathematical proof prototype in Son of Anton. It is an independent Clawd project.
 
-This guide deliberately covers only reviewed, synthetic Lean model fixtures. It is not a guide to running the hosted application, uploading projects, external proof services, security assessments, wallets, trading, billing, or deployment. The repository is a development workspace, not a public release announcement.
+This guide deliberately covers only reviewed, synthetic Lean model fixtures. It is not a guide to running the hosted application, uploading projects, external proof services, security assessments, wallets, trading, billing, or deployment.
 
 ## Prerequisites
 
-- Repository access granted by a maintainer.
 - Python 3.11 or later.
 - A trusted local Lean 4.36.0 installation from the [Lean project](https://lean-lang.org/).
 - Git for contributing changes.
@@ -59,10 +58,10 @@ Keep model-generated text out of executable proof source. Keep tests restricted 
 4. Include only synthetic inputs and minimal relevant evidence. Never commit credentials, private source bundles, API responses containing personal information, or unreviewed artifacts.
 5. Keep changes reviewable and scoped. A maintainer must review any proposed changes beyond this local lane.
 
-The repository contains an [Apache License 2.0 text](LICENSE); preserve existing notices and attribution. This guide does not change licensing, grant repository access, or authorize publication of third-party material. Before distributing a release, maintainers should review the intended license coverage, third-party notices, repository history and rights to included assets, and make a separate release decision.
+The repository contains an [Apache License 2.0 text](LICENSE); preserve existing notices and attribution.
 
 ## Reporting problems
 
-For ordinary documentation errors or reproducible mathematical fixture issues, use the repository's permitted issue workflow and provide the commit, tool version, and expected versus actual outcome. For confidential data or a possible sensitive issue, contact the maintainer privately; do not include sensitive material in issues, pull requests, or logs.
+For ordinary documentation errors or reproducible mathematical fixture issues, open an issue and give the commit, tool version, and expected versus actual outcome. For anything sensitive, follow [SECURITY.md](SECURITY.md) and keep it out of issues, pull requests and logs.
 
 A passing fixture is evidence about the stated model only. The local prototype is not a general verifier of arbitrary software, a production security audit, or a guarantee about funds, consensus, hardware, or deployment.

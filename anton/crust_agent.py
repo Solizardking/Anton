@@ -66,14 +66,14 @@ class Lean:
         self.bin = str(binary.resolve(strict=True))
         with tempfile.TemporaryDirectory(prefix="crust-version-") as work:
             self.version = subprocess.check_output(
-                [self.bin, "--version"], cwd=work, timeout=10, text=True
+                [self.bin, "--version"], cwd=work, timeout=60, text=True
             ).strip()
         if f"version {LEAN_VERSION}," not in self.version:
             raise ValueError(f"Expected Lean {LEAN_VERSION}")
         self.environment = {k: os.environ[k] for k in ("PATH", "HOME", "LEAN_SYSROOT") if k in os.environ}
         # Never inherit Lean library/plugin search paths or application credentials.
 
-    def check(self, goal: Goal, recipe: str, timeout: int = 12) -> dict:
+    def check(self, goal: Goal, recipe: str, timeout: int = 60) -> dict:  # Lean loads slowly from a cold disk; heartbeats limit the proof
         src = render(goal, recipe)
         result = {"proof_sha256": sha(src), "status": "tool_error", "axioms": None}
         with tempfile.TemporaryDirectory(prefix="crust-lean-") as work:

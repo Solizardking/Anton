@@ -1,20 +1,15 @@
-# Preset: Verify the Son of Anton program
+# The Son of Anton program
 
-- **Assessment: VERIFY WITH CONDITIONS** (2026-12-05 survey) — not production-ready.
-- Target: Solizardking/son_of_anton_program @ commit 6739080,
-  programs/son_of_anton_program/src/lib.rs — one file, 219 lines,
-  Anchor 0.30.1, 6 instructions (initialize / add_agent / remove_agent /
-  deposit / execute_trade / purge), one Vault PDA.
-- Headline: **execute_trade currently moves no funds** — the DEX CPI is a
-  comment/stub; the program today is an accounting state machine with a
-  replay guard. Tracked balance and real lamports diverge after the first
-  trade; lamports leave only via purge (to the authority, who is root).
-- **Program-ID discrepancy unresolved:** source/README
-  2eAYPYKbawLyNjEBiuzmXCsiAmKggKvyVLdTf98xubjf vs Anchor.toml mainnet
-  Dykb6tCkmTgZvJphjVMGnc3NnD24KWGxPP5sB3xu8rK2. Deployment and value-at-risk
-  were not checked on-chain.
-- Blocking decisions before any run (assessment §7): (1) verify the
-  accounting machine as-is with "trade moves no funds" as a proved property,
-  or wait for the real DEX CPI; (4) fix-first vs verify-as-is on the
-  post-init seeds gap (P8) and the balance divergence (P1b).
-- There is no Lean model in this preset yet. Draft one in Anton, or add your own.
+A small Anchor program for a vault that up to eight agents may trade from. Use it to try Anton on real source code. It is not ready for real funds.
+
+- **Source:** [son_of_anton_program](https://github.com/Solizardking/son_of_anton_program) at commit `6739080`, one file of 219 lines, Anchor 0.30.1.
+- **Six instructions:** `initialize`, `add_agent`, `remove_agent`, `deposit`, `execute_trade`, `purge`.
+
+## Know this first
+
+- **`execute_trade` moves no funds.** The swap is a comment in the source. The tracked balance and the real lamports part ways after the first trade, and lamports only leave through `purge`.
+- **It is not on mainnet.** The source and `Anchor.toml` name two different program ids. On 23 December 2026 neither address had an account there.
+- **The authority controls everything.** It manages the agents, and `purge` sends it the whole vault. That is by design.
+- **One rule should not fully hold.** Later instructions do not check how the vault address was derived. See R-9 in `SPEC.md`.
+
+There is no Lean model here yet. Draft one in Anton, or add your own.

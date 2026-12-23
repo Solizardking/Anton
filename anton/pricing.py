@@ -19,7 +19,7 @@ STAGES = ("spec_drafting", "proof_search", "report_generation")
 TARGETS = ("solana", "evm", "rust", "lean")
 SIZES = ("small", "medium", "large")
 
-# Spec drafting ACU range by project size. "small" is the dev's anchor;
+# Spec drafting ACU range by project size. "small" is the fixed point;
 # medium/large are linear extrapolations of it, labelled as such in the spec.
 SPEC_DRAFTING_ACU = {"small": (25.0, 50.0), "medium": (75.0, 150.0), "large": (200.0, 400.0)}
 # Proof search: the ERC20 anchor is 500–1000 ACUs for 10 properties at size
