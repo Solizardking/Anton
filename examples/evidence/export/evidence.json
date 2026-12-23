@@ -1,0 +1,35 @@
+{
+ "rows": [
+  {
+   "artifact": null,
+   "assumptions": [
+    "Whether the model matches the program is for a person to judge.",
+    "Trusts the Lean kernel and its three standard axioms."
+   ],
+   "kind": "model",
+   "obligations": [
+    {
+     "id": "a_refused_call_changes_nothing",
+     "reason": null,
+     "verdict": "proved"
+    },
+    {
+     "id": "spent_never_passes_the_limit",
+     "reason": null,
+     "verdict": "proved"
+    }
+   ],
+   "scope": "a Lean model written by a person. Says nothing about the compiled program",
+   "source": {
+    "path": "AgentBudget.lean",
+    "sha256": "9d4e46e4a904e99fee7b6b0eedba83d1a6889378f983996fe18c807d9d4fe0db"
+   },
+   "tool": {
+    "anton": "0.2.0",
+    "lean": "4.36.0"
+   }
+  }
+ ],
+ "schema": "crust/evidence-set/draft-1",
+ "subject": "A spending limit for an AI agent"
+}

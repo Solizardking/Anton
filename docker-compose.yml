@@ -1,0 +1,18 @@
+# For your own machine. Put keys in .env, which is never committed.
+services:
+  anton:
+    build:
+      context: .
+      args:
+        DYNAMIC_ENVIRONMENT_ID: ${DYNAMIC_ENVIRONMENT_ID:-}
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      DYNAMIC_ENVIRONMENT_ID: ${DYNAMIC_ENVIRONMENT_ID:-}
+      LEAN_PROVER_URL: ${LEAN_PROVER_URL:-https://prover.clawdcompute.us}
+      LEAN_PROVER_API_KEY: ${LEAN_PROVER_API_KEY:-}
+      GATEWAY_API_KEY: ${GATEWAY_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      ANTON_SERVICE_SECRET: ${ANTON_SERVICE_SECRET:-}
+    volumes: ["anton-data:/data"]
+volumes:
+  anton-data:

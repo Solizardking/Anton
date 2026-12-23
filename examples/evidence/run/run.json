@@ -1,0 +1,72 @@
+{
+ "name": "A spending limit for an AI agent",
+ "status": "COMPLETE",
+ "files": [
+  {
+   "file": "AgentBudget.lean",
+   "sha256": "9d4e46e4a904e99fee7b6b0eedba83d1a6889378f983996fe18c807d9d4fe0db",
+   "open_before": [],
+   "note": null,
+   "model": null,
+   "lean": "Lean 4.36.0",
+   "cautions": [],
+   "open_after": []
+  }
+ ],
+ "theorems": [
+  {
+   "name": "a_refused_call_changes_nothing",
+   "file": "AgentBudget.lean",
+   "status": "PROVED",
+   "why": null,
+   "axioms": [
+    "propext"
+   ],
+   "type": "∀ (b : AgentBudget.Budget) (c : AgentBudget.Call), ¬AgentBudget.Allowed b c → AgentBudget.step b c = b"
+  },
+  {
+   "name": "spent_never_passes_the_limit",
+   "file": "AgentBudget.lean",
+   "status": "PROVED",
+   "why": null,
+   "axioms": [
+    "Quot.sound",
+    "propext"
+   ],
+   "type": "∀ (calls : List AgentBudget.Call) (b : AgentBudget.Budget),\n  b.spent ≤ b.limit → (List.foldl AgentBudget.step b calls).spent ≤ (List.foldl AgentBudget.step b calls).limit"
+  }
+ ],
+ "properties": [
+  {
+   "name": "a_refused_call_changes_nothing",
+   "file": "AgentBudget.lean",
+   "status": "PROVED",
+   "why": null,
+   "axioms": [
+    "propext"
+   ],
+   "type": "∀ (b : AgentBudget.Budget) (c : AgentBudget.Call), ¬AgentBudget.Allowed b c → AgentBudget.step b c = b",
+   "theorem": "a_refused_call_changes_nothing"
+  },
+  {
+   "name": "spent_never_passes_the_limit",
+   "file": "AgentBudget.lean",
+   "status": "PROVED",
+   "why": null,
+   "axioms": [
+    "Quot.sound",
+    "propext"
+   ],
+   "type": "∀ (calls : List AgentBudget.Call) (b : AgentBudget.Budget),\n  b.spent ≤ b.limit → (List.foldl AgentBudget.step b calls).spent ≤ (List.foldl AgentBudget.step b calls).limit",
+   "theorem": "spent_never_passes_the_limit"
+  }
+ ],
+ "proofs": {},
+ "summary": {
+  "proved": 2,
+  "unresolved": 0,
+  "total": 2,
+  "all_proved": true,
+  "overall": "all 2 proved"
+ }
+}

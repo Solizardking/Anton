@@ -1,0 +1,328 @@
+{
+ "repo": "Solizardking/Crust",
+ "commit": "6316dd37318fe09f9ffb3575a16810f92bfe52e0",
+ "compiler": {
+  "version": "0.1.0",
+  "sha256": "054525c6146746a0a7b15345777a25750cad48ce9d4610bdc2132d529f11da6b"
+ },
+ "examples": [
+  {
+   "id": "agent_budget",
+   "title": "Agent budget",
+   "about": "An AI agent can never spend past the limit its owner set.",
+   "path": "examples/programs/agent_budget.crust",
+   "sha256": "95cb811fede30e666991106371ec326a73ed7b708212f90e72afa275528fe82a",
+   "rules": [
+    {
+     "where": "Budget",
+     "kind": "always",
+     "text": "spent <= limit",
+     "line": 13
+    },
+    {
+     "where": "Budget",
+     "kind": "always",
+     "text": "owner == old(owner)",
+     "line": 14
+    },
+    {
+     "where": "open",
+     "kind": "ensure",
+     "text": "budget.spent == 0",
+     "line": 21
+    },
+    {
+     "where": "spend",
+     "kind": "ensure",
+     "text": "budget.spent == old(budget.spent) + amount",
+     "line": 29
+    },
+    {
+     "where": "spend",
+     "kind": "ensure",
+     "text": "budget.limit == old(budget.limit)",
+     "line": 30
+    },
+    {
+     "where": "set_limit",
+     "kind": "ensure",
+     "text": "budget.spent == old(budget.spent)",
+     "line": 37
+    }
+   ]
+  },
+  {
+   "id": "escrow",
+   "title": "SOL escrow",
+   "about": "A buyer's SOL goes to the seller or back to the buyer.",
+   "path": "examples/programs/escrow.crust",
+   "sha256": "8d6685e938ec9d122de9df3912a45851dc8c6570727b1ec5d4707a54c7c8d88b",
+   "rules": [
+    {
+     "where": "Deal",
+     "kind": "always",
+     "text": "available >= amount",
+     "line": 11
+    },
+    {
+     "where": "Deal",
+     "kind": "always",
+     "text": "buyer == old(buyer) && seller == old(seller)",
+     "line": 12
+    },
+    {
+     "where": "open",
+     "kind": "ensure",
+     "text": "buyer.lamports == old(buyer.lamports) - amount",
+     "line": 23
+    },
+    {
+     "where": "release",
+     "kind": "ensure",
+     "text": "seller.lamports == old(seller.lamports) + old(deal.amount)",
+     "line": 31
+    },
+    {
+     "where": "refund",
+     "kind": "ensure",
+     "text": "buyer.lamports >= old(buyer.lamports) + old(deal.amount)",
+     "line": 40
+    }
+   ]
+  },
+  {
+   "id": "token_escrow",
+   "title": "Token escrow",
+   "about": "The same for USDC and other SPL tokens.",
+   "path": "examples/programs/token_escrow.crust",
+   "sha256": "533806eb951060a094dd9e615b88c2979332903df655d036e3faee78f508ca64",
+   "rules": [
+    {
+     "where": "Deal",
+     "kind": "always",
+     "text": "buyer == old(buyer) && seller == old(seller) && vault == old(vault)",
+     "line": 11
+    },
+    {
+     "where": "open",
+     "kind": "ensure",
+     "text": "vault.amount == old(vault.amount) + amount",
+     "line": 22
+    },
+    {
+     "where": "open",
+     "kind": "ensure",
+     "text": "pays.amount == old(pays.amount) - amount",
+     "line": 23
+    },
+    {
+     "where": "release",
+     "kind": "ensure",
+     "text": "to.amount == old(to.amount) + old(deal.amount)",
+     "line": 31
+    },
+    {
+     "where": "release",
+     "kind": "ensure",
+     "text": "to.owner == old(deal.seller)",
+     "line": 32
+    },
+    {
+     "where": "refund",
+     "kind": "ensure",
+     "text": "to.amount == old(to.amount) + old(deal.amount)",
+     "line": 41
+    },
+    {
+     "where": "refund",
+     "kind": "ensure",
+     "text": "to.owner == old(deal.buyer)",
+     "line": 42
+    }
+   ]
+  },
+  {
+   "id": "key_vault",
+   "title": "Key vault",
+   "about": "A record of a wallet's post-quantum key set, where no epoch works twice.",
+   "path": "examples/programs/key_vault.crust",
+   "sha256": "3582f4949e0a57c96baa7aa0c6c084f695fb4222ca7c7dc20188401753b806b0",
+   "rules": [
+    {
+     "where": "Vault",
+     "kind": "always",
+     "text": "owner == old(owner)",
+     "line": 11
+    },
+    {
+     "where": "Vault",
+     "kind": "always",
+     "text": "epoch >= old(epoch)",
+     "line": 12
+    },
+    {
+     "where": "open",
+     "kind": "ensure",
+     "text": "vault.epoch == 0",
+     "line": 18
+    },
+    {
+     "where": "rotate",
+     "kind": "ensure",
+     "text": "vault.epoch == old(vault.epoch) + 1",
+     "line": 26
+    },
+    {
+     "where": "rotate",
+     "kind": "ensure",
+     "text": "vault.root == root",
+     "line": 27
+    },
+    {
+     "where": "rotate",
+     "kind": "once",
+     "text": "epoch per vault",
+     "line": 28
+    }
+   ]
+  },
+  {
+   "id": "swap_pool",
+   "title": "Swap pool",
+   "about": "The accounting of a swap pool. It holds no tokens.",
+   "path": "examples/programs/swap_pool.crust",
+   "sha256": "1336c9f74062c0590345d4b44d21f7947e14c4a79806e9dc1109131d72f7432f",
+   "rules": [
+    {
+     "where": "Pool",
+     "kind": "always",
+     "text": "x > 0 && y > 0",
+     "line": 10
+    },
+    {
+     "where": "swap_x_for_y",
+     "kind": "ensure",
+     "text": "pool.x == old(pool.x) + amount",
+     "line": 30
+    },
+    {
+     "where": "swap_x_for_y",
+     "kind": "ensure",
+     "text": "old(pool.y) - pool.y >= minimum",
+     "line": 31
+    },
+    {
+     "where": "swap_x_for_y",
+     "kind": "ensure",
+     "text": "pool.x * pool.y >= old(pool.x) * old(pool.y)",
+     "line": 33
+    }
+   ]
+  },
+  {
+   "id": "launch_curve",
+   "title": "Launch curve",
+   "about": "A token launchpad with a bonding curve.",
+   "path": "examples/programs/launch_curve.crust",
+   "sha256": "ac88dcac55be8afbab80cfc894756d630a635978e279780183e2714868c55486",
+   "rules": [
+    {
+     "where": "Curve",
+     "kind": "always",
+     "text": "creator == old(creator) && platform == old(platform)",
+     "line": 19
+    },
+    {
+     "where": "Curve",
+     "kind": "always",
+     "text": "mint == old(mint) && vault == old(vault)",
+     "line": 20
+    },
+    {
+     "where": "Curve",
+     "kind": "always",
+     "text": "left <= supply()",
+     "line": 21
+    },
+    {
+     "where": "Curve",
+     "kind": "always",
+     "text": "lamports >= rent() + sol + creator_fees + platform_fees",
+     "line": 23
+    },
+    {
+     "where": "Curve",
+     "kind": "always",
+     "text": "(base_sol() + sol) * (base_tokens() + left) >= base_sol() * (base_tokens() + supply())",
+     "line": 25
+    },
+    {
+     "where": "create",
+     "kind": "ensure",
+     "text": "vault.amount == supply()",
+     "line": 47
+    },
+    {
+     "where": "buy",
+     "kind": "ensure",
+     "text": "buyer.lamports == old(buyer.lamports) - amount",
+     "line": 65
+    },
+    {
+     "where": "buy",
+     "kind": "ensure",
+     "text": "to.amount >= old(to.amount) + minimum",
+     "line": 66
+    },
+    {
+     "where": "buy",
+     "kind": "ensure",
+     "text": "old(vault.amount) - vault.amount == old(curve.left) - curve.left",
+     "line": 67
+    },
+    {
+     "where": "sell",
+     "kind": "ensure",
+     "text": "seller.lamports >= old(seller.lamports) + minimum",
+     "line": 85
+    },
+    {
+     "where": "sell",
+     "kind": "ensure",
+     "text": "from.amount == old(from.amount) - amount",
+     "line": 86
+    },
+    {
+     "where": "sell",
+     "kind": "ensure",
+     "text": "vault.amount - old(vault.amount) == curve.left - old(curve.left)",
+     "line": 87
+    },
+    {
+     "where": "claim_creator",
+     "kind": "ensure",
+     "text": "creator.lamports == old(creator.lamports) + old(curve.creator_fees)",
+     "line": 97
+    },
+    {
+     "where": "claim_creator",
+     "kind": "ensure",
+     "text": "curve.sol == old(curve.sol) && curve.platform_fees == old(curve.platform_fees)",
+     "line": 98
+    },
+    {
+     "where": "claim_platform",
+     "kind": "ensure",
+     "text": "platform.lamports == old(platform.lamports) + old(curve.platform_fees)",
+     "line": 107
+    },
+    {
+     "where": "claim_platform",
+     "kind": "ensure",
+     "text": "curve.sol == old(curve.sol) && curve.creator_fees == old(curve.creator_fees)",
+     "line": 108
+    }
+   ]
+  }
+ ]
+}

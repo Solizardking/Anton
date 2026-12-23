@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.env.*
+var
+build
+**/node_modules
+**/dist
+**/target
+**/__pycache__
+ergo
+tests

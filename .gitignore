@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+/dist/
+var/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+target/
+/ergo/anton-ergo
+
+# Never commit credentials.
+.env
+.env.*
+!.env.example
+credentials.json
+*.key
+*.pem
