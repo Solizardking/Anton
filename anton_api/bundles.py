@@ -14,10 +14,11 @@ from pathlib import Path, PurePosixPath
 from anton import codegen
 from anton.specparse import parse_rules
 
-from . import secrets_scan
+from . import presets, secrets_scan
 
 KIND_BY_EXT = {".rs": "rust", ".c": "c", ".h": "c", ".sv": "verilog", ".v": "verilog", ".svh": "verilog", ".sol": "solidity",
-               ".vy": "solidity", ".lean": "lean"}
+               ".vy": "solidity", ".lean": "lean",
+               ".crust": "crust"}
 EXCLUDE_DIRS = secrets_scan.SKIP_DIRS
 ID_RE = re.compile(r"^b_[A-Za-z0-9_\-]{8,40}$")
 
@@ -120,7 +121,7 @@ class BundleStore:
 
     def kind(self, bid: str) -> str:
         kinds = {KIND_BY_EXT.get(PurePosixPath(f["path"]).suffix) for f in self.file_list(bid)} - {None}
-        for k in ("solidity", "verilog", "rust", "c", "lean"):
+        for k in ("crust", "solidity", "verilog", "rust", "c", "lean"):
             if k in kinds:
                 return k
         return "unknown"
@@ -208,10 +209,14 @@ class BundleStore:
     def lean_files(self, bid: str) -> list[str]:
         return [f["path"] for f in self.file_list(bid) if f["path"].endswith(".lean")]
 
+    def crust(self, bid: str) -> list[dict]:
+        return [presets.crust_program(f["path"], (self.files_dir(bid) / f["path"]).read_bytes())
+                for f in self.file_list(bid) if f["path"].endswith(".crust")]
+
     def view(self, bid: str) -> dict:
         meta = {k: v for k, v in self.meta(bid).items() if k not in {"owner", "approval"}}
         return {**meta, "kind": self.kind(bid), "files": self.file_list(bid), "lean_files": self.lean_files(bid),
-                "content_hash": self.content_hash(bid), "spec": self.read_text(bid, "SPEC.md"), "approval": self.approval(bid)}
+                "content_hash": self.content_hash(bid), "spec": self.read_text(bid, "SPEC.md"), "approval": self.approval(bid), "crust": self.crust(bid)}
 
     def rescan(self, bid: str) -> dict:
         result = secrets_scan.scan(self.files_dir(bid))

@@ -31,7 +31,17 @@ export interface Scan { clean: boolean; findings: { rule: string; file: string; 
 export interface Approval { spec_present: boolean; hash: string; rules: Rule[]; approved: boolean; at: number | null; reason: string }
 export interface Bundle {
   id: string; name: string; kind: string; files: { path: string; bytes: number }[]; lean_files: string[]; spec: string | null;
-  scan: Scan | null; cargo: { ran: boolean; ok: boolean | null; log: string } | null; approval: Approval;
+  scan: Scan | null; cargo: { ran: boolean; ok: boolean | null; log: string } | null; approval: Approval; crust: CrustProgram[];
+}
+export interface CrustRule { where: string; kind: string; text: string; line: number }
+export interface CrustCompiler { version: string; sha256: string }
+export interface CrustProgram {
+  path: string; sha256: string;
+  declared: { rules: CrustRule[]; compiler: CrustCompiler; repo: string; commit: string; source: string } | null;
+}
+export interface CrustCatalog {
+  repo: string; commit: string; compiler: CrustCompiler;
+  examples: { id: string; title: string; about: string; rules: CrustRule[]; has_model: boolean }[];
 }
 export interface BundleRow { id: string; name: string; kind: string; created: number; approved: boolean; has_lean: boolean }
 export interface Range { acu_low: number; acu_high: number; usd_low: number; usd_high: number }
@@ -81,6 +91,8 @@ export const api = {
   template: (target: string, name: string) => call<Bundle>("POST", `/templates/${target}/bundle`, { name: name || null }),
   preset: () => call<Preset>("GET", "/presets/son-of-anton"),
   usePreset: () => call<Bundle>("POST", "/presets/son-of-anton/bundle"),
+  crust: () => call<CrustCatalog>("GET", "/presets/crust"),
+  useCrust: (example: string) => call<Bundle>("POST", `/presets/crust/${id(example)}/bundle`),
   file: (b: string, path: string) => call<{ text: string }>("GET", `/bundles/${id(b)}/file?path=${id(path)}`),
   putSpec: (b: string, text: string) => call<Bundle>("PUT", `/bundles/${id(b)}/spec`, { text }),
   putLean: (b: string, path: string, text: string) => call<Bundle>("PUT", `/bundles/${id(b)}/lean`, { path, text }),

@@ -229,6 +229,17 @@ def create_app(settings: Settings | None = None, prover: ProverClient | None = N
     async def preset_bundle(request: Request):
         return await _create(request, "son-of-anton-program", presets.son_of_anton_files())
 
+    @app.get("/api/presets/crust")
+    async def crust_examples():
+        return presets.crust()
+
+    @app.post("/api/presets/crust/{example}/bundle")
+    async def crust_bundle(example: str, request: Request):
+        files = presets.crust_files(example)
+        if files is None:
+            raise HTTPException(404, "there is no such Crust example")
+        return await _create(request, example, files)
+
     @app.post("/api/templates/{target}/bundle")
     async def template_bundle(target: Target, request: Request, body: TemplateBundle | None = None):
         """A project with a draft SPEC.md and nothing else yet."""

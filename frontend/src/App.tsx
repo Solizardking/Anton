@@ -10,6 +10,12 @@ import Pricing from "./pages/Pricing";
 import ProjectPage from "./pages/ProjectPage";
 import RunPage from "./pages/RunPage";
 
+const LINKS = [
+  ["Crust", "https://crust.trade"], ["Studio", "https://studio.crust.trade"], ["Launchpad", "https://launch.crust.trade"],
+  ["Percolator", "https://percolator.crust.trade"], ["Benchmarks", "https://benchmarks.crust.trade"], ["GitHub", "https://github.com/Solizardking/Crust"],
+  ["X", "https://x.com/crustlanguage"], ["Discord", "https://discord.gg/GHHR4vXNk"],
+] as const;
+
 export default function App() {
   const { pathname } = useLocation();
   const { data: initStatus } = useInitStatus();
@@ -44,6 +50,9 @@ export default function App() {
         </Routes>
       </main>
       <footer className="muted small">
+        <nav className="links" aria-label="Crust">
+          {LINKS.map(([name, url]) => <a key={url} href={url} target="_blank" rel="noreferrer">{name}</a>)}
+        </nav>
         Only PROVED is a pass. A proof covers the Lean text it was written for, and it is not an audit.
         Part of the Clawd Compute family ($CLAWD). Nothing here is financial advice or a promise of returns.
       </footer>

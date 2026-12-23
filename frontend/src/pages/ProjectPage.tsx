@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, type Bundle, type RunRow, type Setup } from "../api";
 import { ErrorBox, RunTable, useAction, when } from "../components";
+import { CrustRules } from "../components/CrustRules";
 
 const MODEL = "proofs/Model.lean";
 
@@ -56,6 +57,8 @@ export default function ProjectPage() {
         </div>
       )}
       {b.cargo?.ok === false && <div className="banner err">The crate does not build or fails its tests.<details><summary>Cargo output</summary><pre>{b.cargo.log}</pre></details></div>}
+
+      {b.crust.map((p) => <CrustRules key={p.path} program={p} />)}
 
       <h2><i>1</i> The rules</h2>
       <p className="muted">What your program must always do. Each rule has a name, and the theorem with that name has to prove it.</p>

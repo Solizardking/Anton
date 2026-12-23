@@ -29,6 +29,14 @@ anton evidence check /tmp/export                          # needs Lean 4.36.0
 
 [The example](../examples/evidence) is a spending limit for an AI agent: the same model as in Crust's own example. Crust's checker, unchanged, gets the same result from Anton's export.
 
+## Crust projects
+
+In the web app, **New project** has six example programs from Crust. The project page lists the rules that the program declares, with the compiler version, its hash and the commit they come from. They carry no status, because Anton has not checked the program.
+
+Crust's own parser read those rules when the examples were copied in, and Anton shows them only for a file that is still exactly the same. `python3 scripts/crust_examples.py --crust ../crust` copies them again from a newer Crust.
+
+The agent budget comes with a Lean model and two rules about that model, so you can run it straight away. The others have no model yet. All six are unaudited examples.
+
 ## What it does not tell you
 
 - Whether the model matches a program. A person has to judge that.
@@ -37,6 +45,5 @@ anton evidence check /tmp/export                          # needs Lean 4.36.0
 
 ## Next
 
-1. A Crust project type: open a reviewed `.crust` example and show its rules and compiler version.
-2. Crust's own checks beside Anton's proofs, in separate rows.
-3. One page that shows what is proved, what can be repeated and what is missing in both projects.
+1. Crust's own checks beside Anton's proofs, in separate rows.
+2. One page that shows what is proved, what can be repeated and what is missing in both projects.
