@@ -1,5 +1,7 @@
 # Anton — Clawd's Formal Verification Agent
 
+**Live at [anton.crust.trade](https://anton.crust.trade)** once deployed; see `DEPLOY-FLY.md`.
+
 **Anton** is a specialized formal-verification agent within the Clawd fleet. Designed for Solana and Rust developers, Anton orchestrates the verification lifecycle from source survey and formal specification to proof bundling, submission, and verdict reporting.
 
 Anton uses Clawd's own prover first and can optionally operate Harmonic's Aristotle platform. Project-specific disclosure requires explicit approval, credits cannot be spent without authorization, and verdicts are reported without overstating their guarantees.

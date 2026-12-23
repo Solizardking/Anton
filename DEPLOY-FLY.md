@@ -38,15 +38,15 @@ opt-in Harmonic fallback, which additionally requires the plain env vars
 ## Custom domain behind Cloudflare
 
 ```bash
-fly certs add anton.clawdcompute.us
+fly certs add anton.crust.trade
 ```
 
 Create `CNAME anton -> aristotle-agent.fly.dev` in the Cloudflare zone, SSL mode `Full`.
 Fly can only validate the cert while the record is **DNS-only (grey cloud)**: create it grey, wait for
-`fly certs check anton.clawdcompute.us` to say Issued, then switch it to proxied (orange cloud). With a proxied
+`fly certs check anton.crust.trade` to say Issued, then switch it to proxied (orange cloud). With a proxied
 record and no cert Cloudflare returns 525. Cloudflare `Full` (non-strict) does not validate the origin cert chain, so a
 later Fly renewal that cannot complete behind the proxy will not break the site; to make renewals clean, add the
-`_acme-challenge` CNAME that `fly certs setup anton.clawdcompute.us` prints.
+`_acme-challenge` CNAME that `fly certs setup anton.crust.trade` prints.
 
 ## Who can see and do what
 
@@ -63,12 +63,12 @@ prover runs an hour.
 ## Checks
 
 ```bash
-curl -s https://anton.clawdcompute.us/api/health                      # 200, mode=mock
-curl -s -o /dev/null -w '%{http_code}\n' https://anton.clawdcompute.us/api/runs/watchers   # 401 without a token
+curl -s https://anton.crust.trade/api/health                      # 200, mode=mock
+curl -s -o /dev/null -w '%{http_code}\n' https://anton.crust.trade/api/runs/watchers   # 401 without a token
 fly ssh console -C "python -c \"import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8081/healthz').read().decode())\""
 ```
 
 ## Dynamic
 
-Add the custom URL (`https://anton.clawdcompute.us`, and `https://aristotle-agent.fly.dev` if you use it) to the
+Add the custom URL (`https://anton.crust.trade`, and `https://aristotle-agent.fly.dev` if you use it) to the
 Dynamic dashboard under Security -> Allowed Origins, with Email OTP and Embedded Wallets enabled. Otherwise sign-in fails.
