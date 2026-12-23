@@ -20,7 +20,7 @@ Use its own Dynamic sandbox, its own prover key and made-up projects. None of th
 
 - [ ] Sign in by email and by wallet. A second person cannot see the first person's project.
 - [ ] `scripts/smoke.py` ends with `SMOKE OK` and all 11 rules proved by the hosted prover.
-- [ ] Production has the **live** Dynamic id, and its prover, model and service keys are different from the test ones.
+- [ ] The Dynamic id in production is a live one that nobody uses for tests, and the site's address is one of its allowed origins. Production's prover, model and service keys are different from the test ones.
 
 ## Publish
 

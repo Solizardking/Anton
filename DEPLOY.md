@@ -37,7 +37,8 @@ read -s K && fly secrets set LEAN_PROVER_API_KEY="$K" -a anton-bavxdg; unset K
 ## Domain and sign-in
 
 - DNS: `CNAME anton → anton-bavxdg.fly.dev`, set to **DNS only** in Cloudflare. Check it with `fly certs check anton.crust.trade`.
-- **The site still uses Dynamic's sandbox.** Before launch, put the live environment id in `fly.toml` in both places, `[build.args]` and `[env]`, and deploy. People who signed up in the sandbox have to sign up again, and their projects stay with the old account.
+- The id in `fly.toml` is a **live** Dynamic environment that Anton shares with ClawdMail, so the sign-in page can show its name and both have the same users. To give Anton its own, change the id in both places, `[build.args]` and `[env]`, and deploy. People then sign up again, and their projects stay with the old account.
+- Never use that id on your own machine or in tests. Make a sandbox environment for those.
 - In the Dynamic dashboard, for that environment, add `https://anton.crust.trade` under Security → Allowed Origins. Sign-in fails without it.
 
 ## Check it
