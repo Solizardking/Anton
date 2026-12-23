@@ -12,8 +12,14 @@ from fastapi.testclient import TestClient
 from aristotle_api.main import create_app
 from aristotle_solana import clef as clef_mod
 from aristotle_solana import codegen, llm
-from conftest import sign_test_token
+from conftest import TEST_DYNAMIC_SUB, sign_test_token
 from test_prover_first import FakeProver, lean_bundle, payload
+
+
+@pytest.fixture(autouse=True)
+def _as_operator(settings):
+    """These tests act as the owner. What everyone else may do is in test_access.py."""
+    settings.operators = frozenset({TEST_DYNAMIC_SUB})
 
 
 # ---------------------------------------------------------------- fake HTTP

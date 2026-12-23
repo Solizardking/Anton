@@ -16,7 +16,7 @@ from aristotle_solana import codegen
 from . import secrets_scan, spec as spec_mod
 
 KIND_BY_EXT = {".rs": "rust", ".c": "c", ".h": "c", ".sv": "verilog", ".v": "verilog", ".svh": "verilog", ".lean": "lean"}
-EXCLUDE_DIRS = {"target", ".git", "node_modules", "__pycache__"}
+EXCLUDE_DIRS = secrets_scan.SKIP_DIRS
 ID_RE = re.compile(r"^b_[A-Za-z0-9_\-]{8,40}$")
 
 
@@ -49,11 +49,30 @@ class BundleStore:
     def _save_meta(self, bid: str, meta: dict) -> None:
         (self._dir(bid) / "meta.json").write_text(json.dumps(meta, indent=2))
 
-    def _new(self, source: str, name: str) -> tuple[str, Path]:
+    def owner(self, bid: str) -> str | None:
+        return self.meta(bid).get("owner")
+
+    def usage(self, owner: str) -> tuple[int, int]:
+        """(bundles, bytes) stored for one user."""
+        count = size = 0
+        for d in self.root.iterdir():
+            try:
+                if json.loads((d / "meta.json").read_text()).get("owner") != owner:
+                    continue
+            except (OSError, ValueError):
+                continue
+            count += 1
+            size += sum(p.stat().st_size for p in d.rglob("*") if p.is_file() and not p.is_symlink())
+        return count, size
+
+    def delete(self, bid: str) -> None:
+        shutil.rmtree(self._dir(bid))
+
+    def _new(self, source: str, name: str, owner: str | None = None) -> tuple[str, Path]:
         bid = "b_" + secrets.token_urlsafe(12).replace("-", "_")
         d = self.root / bid
         (d / "files").mkdir(parents=True)
-        (d / "meta.json").write_text(json.dumps({"id": bid, "source": source, "name": name, "created": time.time(),
+        (d / "meta.json").write_text(json.dumps({"id": bid, "source": source, "name": name, "owner": owner, "created": time.time(),
                                                  "scan": None, "cargo": None}))
         return bid, d / "files"
 
@@ -166,6 +185,7 @@ class BundleStore:
                 manifest = tomllib.loads(mt)
             except tomllib.TOMLDecodeError as e:
                 manifest = {"error": f"aristotle.toml does not parse: {e}"}
+        meta.pop("owner", None)
         return {**meta, "kind": self.kind(bid), "files": self.file_list(bid), "content_hash": self.content_hash(bid),
                 "spec": self.read_text(bid, "SPEC.md"), "prompt": self.read_text(bid, "PROMPT.txt"),
                 "spec_approval": self.spec_approval_status(bid),
@@ -204,8 +224,8 @@ class BundleStore:
         return dest
 
     # ---- creation
-    def from_codegen(self, params: codegen.VaultParams, run_cargo: bool) -> str:
-        bid, files = self._new("codegen", params.name)
+    def from_codegen(self, params: codegen.VaultParams, run_cargo: bool, owner: str | None = None) -> str:
+        bid, files = self._new("codegen", params.name, owner)
         codegen.write_template(files, params)
         cargo = {"ran": False, "ok": None, "log": "cargo not found; gate skipped"}
         if run_cargo and shutil.which("cargo"):
@@ -220,7 +240,8 @@ class BundleStore:
         self.rescan(bid)
         return bid
 
-    def from_upload(self, name: str, files: list[tuple[str, bytes]], max_bytes: int, max_files: int) -> str:
+    def from_upload(self, name: str, files: list[tuple[str, bytes]], max_bytes: int, max_files: int,
+                    owner: str | None = None) -> str:
         if not files:
             raise BundleError("no files uploaded")
         if len(files) > max_files:
@@ -238,7 +259,7 @@ class BundleStore:
         if len(tops) == 1 and all(len(r.parts) > 1 for r, _ in clean):
             clean = [(PurePosixPath(*r.parts[1:]), d) for r, d in clean]
         safe = re.sub(r"[^A-Za-z0-9_.\-/]", "_", name)[:80] or "upload"
-        bid, root = self._new("upload", safe)
+        bid, root = self._new("upload", safe, owner)
         for rel, data in clean:
             if any(part in EXCLUDE_DIRS for part in rel.parts[:-1]):
                 continue

@@ -85,7 +85,7 @@ export function ConfirmScreen({ summary, onConfirm, onCancel, busy }: {
   return (
     <div className="confirm">
       <h3>Confirm: {summary.action}</h3>
-      {summary.mode === "mock" && <div className="banner info">Mock mode: nothing is sent to Aristotle and no credits are used.</div>}
+      {summary.mode === "mock" && <div className="banner info">Demo mode: this run is simulated. It will not verify your code, nothing is sent to Aristotle and no credits are used.</div>}
       <dl>
         <dt>Project</dt><dd>{summary.project_name ?? summary.project_id}</dd>
         {summary.project_id && (<><dt>Project id</dt><dd><code>{summary.project_id}</code></dd></>)}

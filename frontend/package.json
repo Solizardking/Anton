@@ -10,11 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@dynamic-labs-sdk/bitcoin": "^1.61.0",
-    "@dynamic-labs-sdk/client": "^1.61.0",
-    "@dynamic-labs-sdk/evm": "^1.61.0",
-    "@dynamic-labs-sdk/react-hooks": "^1.61.0",
-    "@dynamic-labs-sdk/solana": "^1.61.0",
+    "@dynamic-labs-sdk/bitcoin": "^1.71.0",
+    "@dynamic-labs-sdk/client": "^1.71.0",
+    "@dynamic-labs-sdk/evm": "^1.71.0",
+    "@dynamic-labs-sdk/react-hooks": "^1.71.0",
+    "@dynamic-labs-sdk/solana": "^1.71.0",
     "@tanstack/react-query": "^5.108.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -28,5 +28,14 @@
     "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
+  },
+  "overrides": {
+    "axios": "^1.22.0",
+    "dompurify": "^3.4.19",
+    "es-toolkit": "^1.53.1",
+    "valibot": "^1.4.2",
+    "zod": "^4.6.6",
+    "uuid": "^11.1.1",
+    "stream-json": "^3.6.0"
   }
 }

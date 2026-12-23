@@ -37,7 +37,7 @@ def test_api_partial_project_never_shows_pass(client):
     assert d["run"]["status"] == "OUT_OF_BUDGET" and d["run"]["label"] == "no verdict / partial"
     assert d["summary"]["all_proved"] is False
     names = {p["name"]: p for p in d["properties"]}
-    assert names["a_window_cap"]["status"] == "REFUTED"
+    assert names["a_window_cap"]["status"] == "SIMULATED: REFUTED"
     assert d["counterexamples"][0]["name"] == "a_window_cap"
     assert "cex/a_window_cap.vcd" in d["artifacts"]
 
@@ -45,8 +45,10 @@ def test_api_partial_project_never_shows_pass(client):
 def test_api_complete_project_statuses_exact(client):
     d = client.get("/api/projects/mock-vault-complete").json()
     st = {p["name"]: p["status"] for p in d["properties"]}
-    assert st["error_is_noop"] == "REFUTED" and st["window_monotone"] == "UNRESOLVED" and st["no_panic"] == "PROVED"
-    assert d["summary"]["overall"] == "1 REFUTED"
+    assert st["error_is_noop"] == "SIMULATED: REFUTED" and st["window_monotone"] == "SIMULATED: UNRESOLVED" \
+        and st["no_panic"] == "SIMULATED: PROVED"
+    assert d["simulated"] and not d["summary"]["all_proved"] and not any(p["is_pass"] for p in d["properties"])
+    assert d["summary"]["overall"] == "simulated run: nothing was verified"
 
 
 def test_live_properties_via_package_label_failed_unresolved(monkeypatch):

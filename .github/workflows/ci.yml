@@ -1,0 +1,66 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: python3 -m venv .venv && .venv/bin/pip install -q -e ".[dev]"
+      - run: .venv/bin/python -m pytest -q
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run build
+  ergo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ergo
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: go vet ./... && go test ./...
+  # The exact image Fly runs, started and used the way the live site is.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: docker build -f Dockerfile.fly -t anton .
+      - name: Start it with Fly's memory limit and run the smoke test
+        env:
+          ARISTOTLE_SERVICE_SECRET: ci-only-not-a-secret-value-000000000000
+        run: |
+          set -euo pipefail
+          docker run -d --name anton --memory 256m -p 8000:8000 -e ARISTOTLE_SERVICE_SECRET anton
+          for i in $(seq 30); do curl -fsS http://127.0.0.1:8000/api/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/ | grep -q '<title>Anton'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/projects)" = 401
+          python3 scripts/smoke.py http://127.0.0.1:8000
+          docker exec anton python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8081/healthz').read().decode())"
+          docker stats --no-stream anton
+      - if: failure()
+        run: docker logs anton

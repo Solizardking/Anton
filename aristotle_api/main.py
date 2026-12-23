@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from aristotle_solana import agent as sol_agent
 from aristotle_solana import codegen, pricing, specdraft
-from aristotle_solana.prover import ProverClient, ProverError, lean_holes
+from aristotle_solana.prover import ProverClient, ProverError, lean_holes, lean_statements
 
 from . import __version__, recheck as recheck_mod, redact, spec as spec_mod, verdicts
 from .auth import AuthError, authenticate, is_public_path
@@ -27,6 +27,7 @@ from .bundles import BundleError, BundleStore
 from .capwatch import CapWatcher
 from .config import Settings
 from .confirm import ConfirmationError, ConfirmationStore
+from .limits import RateLimiter
 from .gateway import TERMINAL, GatewayError, LiveGateway, MockGateway, PaymentRequired
 from .records import RunStore
 
@@ -164,6 +165,9 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
             fields["status"] = st["state"].split(":", 1)[1]
         app.state.records.update_by_project(st["project_id"], **fields)
 
+    app.state.bundle_limit = RateLimiter(settings.bundles_per_hour)
+    app.state.prover_limit = RateLimiter(settings.prover_runs_per_hour)
+
     app.state.watcher = CapWatcher(gateway, settings.cap_poll_seconds, on_update=_on_watch_update)
     app.state.halted = None
     app.state.runs = []  # in-memory audit of billed actions (also persisted via records)
@@ -172,18 +176,97 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
     else:
         app.state.records = RunStore(settings.data_dir / "runs.sqlite")
 
+    # ---- who may touch what. Enforced here, on the path, so a new route is covered by default.
+    def _operator(request: Request) -> bool:
+        p = getattr(request.state, "principal", None)
+        return p is not None and (p.kind == "service" or p.user_id in settings.operators)
+
+    def _owns_bundle(request: Request, bid: str) -> bool:
+        if _operator(request):
+            return True
+        try:
+            return app.state.bundles.owner(bid) == request.state.principal.user_id
+        except (BundleError, OSError, ValueError):
+            return False
+
+    def _project_access(request: Request, project_id: str) -> str | None:
+        """'full', 'read' (a built-in mock sample) or None."""
+        if _operator(request):
+            return "full"
+        recs = app.state.records.list_by_project(project_id)
+        if any(r.get("dynamic_user_id") == request.state.principal.user_id for r in recs):
+            return "full"
+        return "read" if not recs and gateway.mode == "mock" else None
+
+    def _denied(request: Request) -> tuple[int, str] | None:
+        parts = request.scope["path"].strip("/").split("/")[1:]  # after "api"
+        if len(parts) >= 2 and parts[0] == "bundles" and parts[1] != "upload":
+            if not _owns_bundle(request, parts[1]):
+                return 404, "bundle not found"
+        if len(parts) >= 2 and parts[0] == "projects":
+            access = _project_access(request, parts[1])
+            if access is None:
+                return 404, "project not found"
+            if access == "read" and parts[-1] in {"answer", "cancel"}:
+                return 403, "this is a shared sample project; it is read-only"
+        spends = parts[:1] == ["runs"] or (parts[:1] == ["projects"] and parts[-1] in {"answer", "cancel"})
+        if gateway.mode == "live" and spends and request.method != "GET" and not _operator(request):
+            return 403, "only an operator can start or change a live Aristotle run (ARISTOTLE_OPERATORS)"
+        return None
+
+    def _own_bundle(request: Request, bid: str) -> None:
+        if not _owns_bundle(request, bid):
+            raise HTTPException(404, "bundle not found")
+
+    def _own_project(request: Request, project_id: str) -> None:
+        access = _project_access(request, project_id)
+        if access != "full":
+            raise HTTPException(403 if access else 404, "this is a shared sample project; it is read-only"
+                                if access else "project not found")
+
+    def _new_bundle_owner(request: Request) -> str:
+        """The caller's id, after their limits are checked."""
+        user = request.state.principal.user_id
+        if not _operator(request):
+            if not app.state.bundle_limit.allow(user):
+                raise HTTPException(429, f"limit reached: {settings.bundles_per_hour} new bundles an hour")
+            count, size = app.state.bundles.usage(user)
+            if count >= settings.max_bundles_per_user or size >= settings.max_bundle_bytes_per_user:
+                raise HTTPException(413, "your bundle storage is full; delete one (DELETE /api/bundles/{id}) and try again")
+        return user
+
     @app.middleware("http")
     async def require_auth(request: Request, call_next):
         if is_public_path(request.url.path, request.method):
             return await call_next(request)
         try:
-            request.state.principal = authenticate(request, settings)
+            # Off the event loop: the first sign-in after a restart fetches the signing keys.
+            request.state.principal = await asyncio.to_thread(authenticate, request, settings)
         except AuthError as exc:
             return JSONResponse({"detail": exc.detail}, status_code=401)
+        denied = await asyncio.to_thread(_denied, request)
+        if denied:
+            return JSONResponse({"detail": denied[1]}, status_code=denied[0])
         return await call_next(request)
 
+    @app.middleware("http")
+    async def limits_and_headers(request: Request, call_next):
+        if request.method in {"POST", "PUT"}:
+            length = request.headers.get("content-length", "")
+            if not length.isdigit() and "transfer-encoding" in request.headers:
+                return JSONResponse({"detail": "send a Content-Length"}, status_code=411)
+            # Room for multipart headers on top of the files themselves.
+            if length.isdigit() and int(length) > settings.max_upload_bytes + 2 * 1024 * 1024:
+                return JSONResponse({"detail": "request too large"}, status_code=413)
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return response
+
     # CORS must be added last so it is the outermost middleware and 401s get ACAO headers.
-    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PUT"],
+    app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PUT", "DELETE"],
                        allow_headers=["authorization", "content-type"], allow_credentials=False)
 
     # ---- errors (all messages pass through redact)
@@ -220,7 +303,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         p = getattr(request.state, "principal", None)
         if p is None:
             return False
-        if p.kind == "service":
+        if _operator(request):
             return True
         return rec.get("dynamic_user_id") == p.user_id
 
@@ -293,12 +376,15 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
                 "scopes": {k: v for k, v in SCOPES.items()}}
 
     @app.get("/api/balance")
-    async def balance():
+    async def balance(request: Request):
+        if gateway.mode == "live" and not _operator(request):
+            return {"status": "private", "credits": None, "small_credits": None, "next_expiry_at": None}
         return await gateway.balance()
 
     @app.get("/api/projects")
-    async def projects():
+    async def projects(request: Request):
         items = await gateway.list_projects()
+        items = [p for p in items if _project_access(request, p["project_id"])]
         for p in items:
             p["run"] = verdicts.task_view(p.get("latest_run_status"))
         return {"projects": items}
@@ -336,17 +422,19 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         tasks = await gateway.list_tasks(project_id)
         latest = tasks[0] if tasks else None
         tstatus = _presented_status(project_id, latest["status"] if latest else None)
-        props = [verdicts.property_view(p, tstatus) for p in await gateway.properties(project_id)]
+        mock = gateway.mode == "mock"
+        raw = await gateway.properties(project_id)
+        props = [verdicts.property_view(p, tstatus, mock) for p in raw]
         try:
             qs = await gateway.questions(project_id)
         except GatewayError:
             qs = []
         counterexamples = [{"name": p.get("name"), "status": p["status"], "evidence": p.get("evidence"),
                             "why": p.get("why"), "source": p.get("source"), "artifacts": p.get("artifacts") or []}
-                           for p in props if p["kind"] == "refuted"]
+                           for p, r in zip(props, raw) if str(r.get("status")).upper() == "REFUTED"]
         artifacts = sorted({a for p in props for a in (p.get("artifacts") or [])})
         detail = {"project": project, "tasks": tasks, "latest_task": latest, "run": verdicts.task_view(tstatus),
-                  "properties": props, "summary": verdicts.summarize(props, tstatus),
+                  "properties": props, "summary": verdicts.summarize(props, tstatus, mock), "simulated": mock,
                   "counterexamples": counterexamples, "artifacts": artifacts,
                   "questions": [q for q in qs if q.get("state") == "PENDING"],
                   "all_questions": qs, "cap_watch": app.state.watcher.state(project_id),
@@ -377,7 +465,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
                     sources.setdefault(rel, app.state.bundles.read_text(bid, rel) or "")
             except Exception:  # noqa: BLE001 - a missing bundle must not hide the report
                 pass
-        props = await gateway.properties(project_id)
+        props = [verdicts.property_view(p, None, gateway.mode == "mock") for p in await gateway.properties(project_id)]
         report = await asyncio.to_thread(recheck_mod.recheck_files, sources, props)
         report["project_id"] = project_id
         if recs:
@@ -411,12 +499,15 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         props = detail["properties"]
         metering = _report_metering(_report_target(rec.get("bundle_id")), len(props))
         rc = detail.get("recheck") or {}
-        lines = [f"# Son of Anton — verification report", "",
+        simulated = detail["simulated"]
+        lines = [f"# Anton — {'SIMULATED run, not a verification' if simulated else 'verification report'}", "",
+                 *(["**Nothing in this report was verified.** This server runs in mock mode: the results below are "
+                    "sample data, and no prover looked at your code.", ""] if simulated else []),
                  f"Project: {detail['project'].get('name') or project_id} (`{project_id}`)",
                  f"Generated: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}",
                  f"Run status (as returned): {detail['run']['status']} — {detail['run']['label']}",
                  f"Overall: {detail['summary']['overall']}", "",
-                 "## Properties (only PROVED is a pass)", "",
+                 ("## Properties (simulated, none is a pass)" if simulated else "## Properties (only PROVED is a pass)"), "",
                  "| Property | Status | Evidence | Source |", "|---|---|---|---|"]
         for p in props:
             lines.append(f"| `{p.get('name')}` | {p.get('status')} | {p.get('evidence') or ''} | {p.get('source') or ''} |")
@@ -436,7 +527,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
                   "Verdict law: only PROVED is a pass. OUT_OF_BUDGET / COMPLETE_WITH_ERRORS runs "
                   "have no verdict; a property stopped by its budget is UNRESOLVED, never evidence of security."]
         out = {"project_id": project_id, "generated_at": time.time(), "markdown": "\n".join(lines) + "\n",
-               "metering": metering, "summary": detail["summary"], "run": detail["run"]}
+               "metering": metering, "summary": detail["summary"], "run": detail["run"], "simulated": simulated}
         if recs:
             app.state.records.update(recs[0]["record_id"], report=out)
         return out
@@ -458,7 +549,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         remaining = pf.get("remaining") or []
         closed_txt = ", ".join("`%s` (%s)" % (c["lemma"], c["file"]) for c in closed) or "none"
         remaining_txt = ", ".join("`%s` (%s)" % (r["lemma"], r["file"]) for r in remaining) or "none"
-        lines = [f"# Son of Anton — own-prover report", "",
+        lines = [f"# Anton — own-prover report", "",
                  f"Bundle: {view.get('name')} (`{bundle_id}`), kind {view.get('kind')}, "
                  f"{len(view.get('files') or [])} files, hash `{view.get('content_hash', '')[:16]}…`",
                  f"Generated: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}", "",
@@ -531,13 +622,15 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.get("/api/runs/watchers")
-    async def watchers():
-        return {"watchers": app.state.watcher.all(), "audit": app.state.runs}
+    async def watchers(request: Request):
+        def mine(rows):
+            return [r for r in rows if _project_access(request, r["project_id"]) == "full"]
+        return {"watchers": mine(app.state.watcher.all()), "audit": mine(app.state.runs)}
 
     @app.get("/api/runs/records")
     async def list_records(request: Request):
-        recs = [r for r in app.state.records.list() if _visible_record(r, request)]
-        return {"records": recs}
+        user = None if _operator(request) else request.state.principal.user_id
+        return {"records": app.state.records.list(user_id=user)}
 
     @app.get("/api/runs/records/{record_id}")
     async def get_record(record_id: str, request: Request):
@@ -548,16 +641,18 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
 
     # ---- bundles (local only, nothing leaves the box)
     @app.post("/api/codegen")
-    async def codegen_route(req: CodegenRequest):
+    async def codegen_route(req: CodegenRequest, request: Request):
+        owner = _new_bundle_owner(request)
         p = codegen.VaultParams(name=req.name, max_trade_lamports=req.max_trade_lamports,
                                 max_daily_lamports=req.max_daily_lamports,
                                 max_daily_loss_lamports=req.max_daily_loss_lamports, day_seconds=req.day_seconds,
                                 extra_requirements=req.extra_requirements)
-        bid = await asyncio.to_thread(app.state.bundles.from_codegen, p, req.run_cargo)
+        bid = await asyncio.to_thread(app.state.bundles.from_codegen, p, req.run_cargo, owner)
         return app.state.bundles.view(bid)
 
     @app.post("/api/bundles/upload")
-    async def upload(files: list[UploadFile] = File(...), name: str = Form("upload")):
+    async def upload(request: Request, files: list[UploadFile] = File(...), name: str = Form("upload")):
+        owner = _new_bundle_owner(request)
         data = []
         total = 0
         for f in files:
@@ -567,12 +662,17 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
                 raise BundleError("upload too large")
             data.append((f.filename or "file", b))
         bid = await asyncio.to_thread(app.state.bundles.from_upload, name, data, settings.max_upload_bytes,
-                                      settings.max_upload_files)
+                                      settings.max_upload_files, owner)
         return app.state.bundles.view(bid)
 
     @app.get("/api/bundles/{bundle_id}")
     async def bundle(bundle_id: str):
         return app.state.bundles.view(bundle_id)
+
+    @app.delete("/api/bundles/{bundle_id}")
+    async def delete_bundle(bundle_id: str):
+        await asyncio.to_thread(app.state.bundles.delete, bundle_id)
+        return {"deleted": bundle_id}
 
     @app.put("/api/bundles/{bundle_id}/spec")
     async def put_spec(bundle_id: str, body: TextUpdate):
@@ -628,7 +728,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         return {"target": target.lower(), **t}
 
     @app.post("/api/templates/{target}/bundle")
-    async def template_bundle(target: str, body: TemplateBundleRequest | None = None):
+    async def template_bundle(target: str, request: Request, body: TemplateBundleRequest | None = None):
         """Create a spec-first starter bundle from a target template.
 
         The bundle carries the template's DRAFT spec (never approved — the
@@ -641,6 +741,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         t = pricing.TEMPLATES.get(tgt)
         if not t:
             raise HTTPException(404, f"no template for target {target!r}; targets: {sorted(pricing.TEMPLATES)}")
+        owner = _new_bundle_owner(request)
         name = (body.name if body and body.name else t["name"]).strip() or t["name"]
         files_list = ["SPEC.md", "PROMPT.txt", "TARGET.md"]
         draft = specdraft.draft_spec(name, "unknown", files_list, tgt)
@@ -653,7 +754,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         data = [("SPEC.md", draft["spec"].encode()), ("PROMPT.txt", codegen.default_prompt(name).encode()),
                 ("TARGET.md", target_md.encode())]
         bid = await asyncio.to_thread(app.state.bundles.from_upload, name, data,
-                                      settings.max_upload_bytes, settings.max_upload_files)
+                                      settings.max_upload_bytes, settings.max_upload_files, owner)
         view = app.state.bundles.view(bid)
         return {**view, "template_target": tgt, "template": t["name"],
                 "preset_note": "spec-first starter: no target source code in this bundle yet"}
@@ -693,7 +794,7 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         return _preset_meta()
 
     @app.post("/api/presets/son-of-anton/bundle")
-    async def preset_son_of_anton_bundle():
+    async def preset_son_of_anton_bundle(request: Request):
         """Create the preset bundle: the real lib.rs @6739080 (fetched via the
         GitHub MCP — the clone never landed in the egress stall), the
         assessment's SPEC.md (DRAFT for approval purposes — the gate still
@@ -702,13 +803,14 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         if not (_preset_dir / "lib.rs").exists():
             raise HTTPException(503, "preset source lib.rs is not present in this deployment; "
                                      "the property list is available from GET /api/presets/son-of-anton")
+        owner = _new_bundle_owner(request)
         name = "son-of-anton-program"
         data = [("programs/son_of_anton_program/src/lib.rs", (_preset_dir / "lib.rs").read_bytes()),
                 ("SPEC.md", (_preset_dir / "SPEC.md").read_bytes()),
                 ("PRESET.md", (_preset_dir / "PRESET.md").read_bytes()),
                 ("PROMPT.txt", codegen.default_prompt(name).encode())]
         bid = await asyncio.to_thread(app.state.bundles.from_upload, name, data,
-                                      settings.max_upload_bytes, settings.max_upload_files)
+                                      settings.max_upload_bytes, settings.max_upload_files, owner)
         view = app.state.bundles.view(bid)
         return {**view, "preset": _preset_meta()}
 
@@ -741,11 +843,15 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
         return app.state.prover.describe()
 
     @app.post("/api/bundles/{bundle_id}/prover-first")
-    async def prover_first(bundle_id: str):
+    async def prover_first(bundle_id: str, request: Request):
         """Run OUR prover on every Lean file with sorry. Verified proofs are written into the bundle; whatever it
         cannot close is recorded as the only thing Aristotle may be asked about. Never contacts Harmonic."""
         bundles = app.state.bundles
         files = _lean_holes_by_file(bundle_id)
+        if len(files) > settings.max_prover_files:
+            raise HTTPException(413, f"{len(files)} Lean files have open proofs; the limit is {settings.max_prover_files} at a time")
+        if files and not _operator(request) and not app.state.prover_limit.allow(request.state.principal.user_id):
+            raise HTTPException(429, f"limit reached: {settings.prover_runs_per_hour} prover runs an hour")
         report_files, backend = [], app.state.prover.backend
         for rel, holes_before in files.items():
             src = bundles.read_text(bundle_id, rel) or ""
@@ -756,12 +862,14 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
             except ProverError as e:
                 raise HTTPException(e.status_code, redact.redact(str(e))) from None
             proved = res.get("proved_source")
-            if proved and res.get("verified") and lean_holes(proved) != holes_before:
+            changed = bool(proved) and not set(lean_statements(src)) <= set(lean_statements(proved))
+            if proved and res.get("verified") and not changed and lean_holes(proved) != holes_before:
                 bundles.write_lean(bundle_id, rel, proved)   # only what lean-prover's verifier accepted
             after = lean_holes(bundles.read_text(bundle_id, rel) or "")
             report_files.append({"file": rel, "holes_before": holes_before, "remaining": after,
                                  "closed": [h for h in holes_before if h not in after], "model": res.get("model"),
-                                 "verdict": res.get("verdict")})
+                                 "verdict": ("refused: the prover changed a theorem statement" if changed
+                                             else res.get("verdict"))})
         bundles.rescan(bundle_id)
         report = {"content_hash": bundles.content_hash(bundle_id), "tried_at": time.time(), "backend": backend,
                   "files": report_files, "remaining": [{"file": f["file"], "lemma": h} for f in report_files for h in f["remaining"]],
@@ -872,13 +980,14 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
             raise HTTPException(409, f"submit blocked: {why}")
 
     @app.post("/api/runs/submit/prepare")
-    async def prepare_submit(req: SubmitPayload):
+    async def prepare_submit(req: SubmitPayload, request: Request):
+        _own_bundle(request, req.bundle_id)
         _not_halted()
         _cap(req.cap_credits)
         _ensure_clean(req.bundle_id)
         bal = await _baseline(req.cancel_at_cap)
         payload = _submit_payload(req)
-        token, ttl = app.state.confirm.issue("submit", payload)
+        token, ttl = app.state.confirm.issue("submit", {**payload, "user": request.state.principal.user_id})
         files = app.state.bundles.file_list(req.bundle_id)
         credits = bal["credits"] if bal else None
         return {"confirmation_token": token, "expires_in_seconds": ttl, "summary": {
@@ -901,10 +1010,11 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
 
     @app.post("/api/runs/submit")
     async def submit(request: Request, req: SubmitRequest):
+        _own_bundle(request, req.bundle_id)
         _not_halted()
         _cap(req.cap_credits)
         payload = _submit_payload(req)
-        app.state.confirm.consume(req.confirmation_token, "submit", payload)
+        app.state.confirm.consume(req.confirmation_token, "submit", {**payload, "user": request.state.principal.user_id})
         _ensure_clean(req.bundle_id)
         bal = await _baseline(req.cancel_at_cap)
         stage = app.state.settings.data_dir / "staging" / req.bundle_id
@@ -945,16 +1055,17 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
                 "cancel_at_cap": req.cancel_at_cap, "questions": req.questions}
 
     @app.post("/api/runs/continue/prepare")
-    async def prepare_continue(req: ContinuePayload):
-        _not_halted()
+    async def prepare_continue(req: ContinuePayload, request: Request):
         _pid(req.project_id)
+        _own_project(request, req.project_id)
+        _not_halted()
         _cap(req.cap_credits)
         if not _harmonic_allowed():
             raise _prover_only_block("continuing an existing Harmonic project")
         project = await gateway.get_project(req.project_id)
         bal = await _baseline(req.cancel_at_cap)
         payload = _continue_payload(req)
-        token, ttl = app.state.confirm.issue("continue", payload)
+        token, ttl = app.state.confirm.issue("continue", {**payload, "user": request.state.principal.user_id})
         credits = bal["credits"] if bal else None
         return {"confirmation_token": token, "expires_in_seconds": ttl, "summary": {
             "action": "continue (starts a new billed task on an existing project)", "mode": gateway.mode,
@@ -967,13 +1078,14 @@ def create_app(settings: Settings | None = None, gateway=None, prover=None, clef
 
     @app.post("/api/runs/continue")
     async def continue_run(request: Request, req: ContinueRequest):
-        _not_halted()
         _pid(req.project_id)
+        _own_project(request, req.project_id)
+        _not_halted()
         _cap(req.cap_credits)
         if not _harmonic_allowed():
             raise _prover_only_block("continuing an existing Harmonic project")
         payload = _continue_payload(req)
-        app.state.confirm.consume(req.confirmation_token, "continue", payload)
+        app.state.confirm.consume(req.confirmation_token, "continue", {**payload, "user": request.state.principal.user_id})
         bal = await _baseline(req.cancel_at_cap)
         res = await gateway.continue_project(req.project_id, payload["prompt"], req.questions)
         watch = None

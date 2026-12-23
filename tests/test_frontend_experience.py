@@ -85,7 +85,10 @@ def test_project_report_from_mock_run(client):
     assert r.status_code == 200, r.text
     rep = r.json()
     assert rep["metering"]["stage"] == "report_generation"
-    assert "verification report" in rep["markdown"]
+    # A mock run must never read as a verification of the user's code.
+    assert "SIMULATED" in rep["markdown"].splitlines()[0]
+    assert "Nothing in this report was verified" in rep["markdown"]
+    assert rep["simulated"] and "all properties PROVED" not in rep["markdown"]
     # Stored on the run record.
     recs = client.get("/api/runs/records").json()["records"]
     mine = [x for x in recs if x.get("project_id") == pid]

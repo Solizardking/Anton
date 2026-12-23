@@ -42,7 +42,7 @@ REPORT_PER_PROPERTY_ACU = (1.0, 2.0)
 
 SETTLEMENT = {
     "rail": "x402",
-    "chain": "solana (SVM)",
+    "chain": "Solana (SVM)",
     "currency": "USDC on Solana",
     "metering_unit": "ACU (metering unit only, not a token; no mint)",
     "acu_usd": ACU_USD,

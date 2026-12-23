@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Smoke-test a running app (default via the Vite proxy). Refuses to run unless the backend is in mock mode."""
+"""Smoke-test a running app (default via the Vite proxy). Refuses to run unless the backend is in mock mode.
+
+The API needs a login. Start the backend with ARISTOTLE_SERVICE_SECRET set to any value, and run this with the same one."""
 
 import json
+import os
 import sys
 import time
 import urllib.error
 import urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:5173").rstrip("/") + "/api"
+SECRET = os.environ.get("ARISTOTLE_SERVICE_SECRET", "")
+if not SECRET:
+    sys.exit("set ARISTOTLE_SERVICE_SECRET to the value the backend was started with")
+HEADERS = {"content-type": "application/json", "authorization": f"Bearer {SECRET}"}
 
 
 def req(method, path, body=None, expect=200):
     data = json.dumps(body).encode() if body is not None else None
-    r = urllib.request.Request(BASE + path, data=data, method=method, headers={"content-type": "application/json"})
+    r = urllib.request.Request(BASE + path, data=data, method=method, headers=HEADERS)
     try:
         with urllib.request.urlopen(r, timeout=60) as resp:
             code, text = resp.status, resp.read().decode()
@@ -38,6 +45,8 @@ b = req("POST", "/codegen", {"name": "risk_vault", "extra_requirements": ["The o
 print("    codegen:", b["id"], b["kind"], len(b["files"]), "files; cargo:", b["cargo"]["ok"], "; scan clean:", b["scan"]["clean"], b["scan"]["engines"])
 payload = {"bundle_id": b["id"], "name": "clawd/risk_vault-smoke", "scope": "supplied_code_only", "cap_credits": 6,
            "cancel_at_cap": True, "questions": True}
+req("POST", "/runs/submit", payload, expect=409)  # refused: the spec is not approved yet
+req("POST", f"/bundles/{b['id']}/spec/approve", {"approved": True})
 req("POST", "/runs/submit", payload, expect=428)
 prep = req("POST", "/runs/submit/prepare", payload)
 s = prep["summary"]
@@ -48,7 +57,7 @@ res = req("POST", "/runs/submit", {**payload, "confirmation_token": prep["confir
 req("POST", "/runs/submit", {**payload, "confirmation_token": prep["confirmation_token"]}, expect=409)
 pid = res["project_id"]
 print("    submitted (mock):", pid)
-with urllib.request.urlopen(f"{BASE}/projects/{pid}/stream", timeout=30) as sse:
+with urllib.request.urlopen(urllib.request.Request(f"{BASE}/projects/{pid}/stream", headers=HEADERS), timeout=30) as sse:
     first = b""
     while b"\n\n" not in first:
         first += sse.read(1)

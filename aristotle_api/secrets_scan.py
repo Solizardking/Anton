@@ -30,6 +30,7 @@ RULES: list[tuple[str, re.Pattern]] = [
 SENSITIVE_NAMES = re.compile(
     r"(?i)(^|/)(\.env(\..*)?|id_rsa|id_ed25519|credentials\.json|.*\.pem|.*\.p12|.*keypair.*\.json|"
     r"\.gitleaks\.toml|\.gitleaksignore|\.npmrc|\.pypirc)$")
+# Must match what a bundle leaves out of an upload: anything uploaded is scanned.
 SKIP_DIRS = {"target", ".git", "node_modules", ".lake", "__pycache__"}
 MAX_SCAN_BYTES = 2 * 1024 * 1024
 
@@ -50,6 +51,8 @@ def regex_scan(root: Path) -> list[dict]:
         if SENSITIVE_NAMES.search(rel):
             out.append({"rule": "sensitive-filename", "file": rel, "line": None, "engine": "regex"})
         if p.stat().st_size > MAX_SCAN_BYTES:
+            # Never call a file clean that was not read.
+            out.append({"rule": "file-too-large-to-scan", "file": rel, "line": None, "engine": "regex"})
             continue
         try:
             text = p.read_text(errors="ignore")
