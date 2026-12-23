@@ -182,6 +182,7 @@ def ask_lean(text: str, names: list[str], lean_bin: str, timeout: float = 300) -
     _, found, answer = done.stdout.partition(mark)
     if done.returncode or not found:
         return dict.fromkeys(names, "Lean refused the file")
+    answer = re.sub(r"'_private\.\S*?\.0\.", "'", answer)  # how Lean spells the name of a private theorem
     axioms = {n: set(re.split(r"[,\s]+", a.strip())) for n, a in re.findall(r"'(\S+)' depends on axioms: \[([^\]]*)\]", answer)}
     axioms |= {n: set() for n in re.findall(r"'(\S+)' does not depend on any axioms", answer)}
     out: dict[str, str | None] = {}

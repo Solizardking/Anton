@@ -45,6 +45,9 @@ th { color: var(--muted); font-weight: 500; }
 .banner.err { background: #33101a; border-color: #8c2f45; } .banner.info { background: #1b1430; border-color: #4b3681; }
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin: 12px 0; align-items: start; }
 .sides h3, .sides p { margin: 0; overflow-wrap: anywhere; } .sides .card > div { display: flex; flex-direction: column; gap: 8px; }
+.missing { max-width: 760px; } .missing div { margin: 0 0 14px; } .missing dd { margin: 2px 0 0; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; margin: 20px 0; } .stats p { margin: 0; }
+.stats .n { font: 400 40px/1.1 var(--display); } .coverage td { min-width: 150px; } .coverage ul { margin: 0; padding-left: 18px; }
 .checks { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 6px; overflow-wrap: anywhere; } .hash { overflow-wrap: anywhere; }
 .muted { color: var(--muted); } .small { font-size: 14px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
@@ -126,6 +129,8 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 14px;
   .how, .choices, .slides, .split, .trio { grid-template-columns: minmax(0, 1fr); }
   main table { display: block; overflow-x: auto; overflow-wrap: normal; }
   .props, .props tbody, .props tr, .props td, .props td:nth-child(2) { display: block; width: 100%; } .props thead { display: none; } .props td { border: 0; padding: 4px 0; } .props tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .coverage, .coverage tbody, .coverage tr, .coverage td { display: block; width: 100%; } .coverage thead { display: none; } .coverage td { border: 0; padding: 5px 0; } .coverage tr { border-bottom: 1px solid var(--line); padding: 12px 0; }
+  .coverage td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 14px; }
   header nav { order: 3; flex: 1 0 100%; } header nav a { white-space: nowrap; }
   .session { width: 100%; order: 2; justify-content: space-between; }
 }

@@ -8,6 +8,7 @@ import NewProject from "./pages/NewProject";
 import Paper from "./pages/Paper";
 import Pricing from "./pages/Pricing";
 import ProjectPage from "./pages/ProjectPage";
+import Research from "./pages/Research";
 import RunPage from "./pages/RunPage";
 
 const LINKS = [
@@ -21,20 +22,21 @@ export default function App() {
   const { data: initStatus } = useInitStatus();
   const { data: user } = useUser();
   const signedIn = initStatus === "finished" && !!user;
-  const front = pathname !== "/paper" && !signedIn;
+  const front = !["/paper", "/research"].includes(pathname) && !signedIn;
   return (
     <div className={front ? "app front" : "app"}>
       <header>
         <Link to="/" className="brand" aria-label="Anton, home"><Logo /></Link>
         <nav aria-label="Main">
           {signedIn && <><NavLink to="/" end>Projects</NavLink><NavLink to="/new">New project</NavLink><NavLink to="/pricing">Pricing</NavLink></>}
-          <NavLink to="/paper">Paper</NavLink>
+          <NavLink to="/research">Research</NavLink><NavLink to="/paper">Paper</NavLink>
         </nav>
         {signedIn && <SessionBar />}
       </header>
       <main>
         <Routes>
           <Route path="/paper" element={<Paper />} />
+          <Route path="/research" element={<Research />} />
           {signedIn ? (
             <>
               <Route path="/" element={<Dashboard />} />
