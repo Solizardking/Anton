@@ -1,4 +1,4 @@
-module github.com/Solizardking/aristotle-agent/ergo
+module github.com/Solizardking/Anton/ergo
 
 go 1.21
 

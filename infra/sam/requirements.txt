@@ -1,6 +1,0 @@
-fastapi>=0.115
-python-multipart>=0.0.9
-pydantic>=2.6
-mangum>=0.19
-aristotlelib>=3.4
-pyjwt[crypto]>=2.9

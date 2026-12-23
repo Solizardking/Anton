@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // The UI talks only to our backend (/api). In dev, Vite proxies /api to it.
-const backend = process.env.ARISTOTLE_APP_BACKEND ?? "http://127.0.0.1:8000";
+const backend = process.env.ANTON_BACKEND ?? "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react()],

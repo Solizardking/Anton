@@ -3,9 +3,7 @@ import paperSource from "../assets/CLAWD_PAPER.md?raw";
 
 // The Paper page: the project's own manifesto + paper, reproduced exactly as
 // the dev provided them. This is project literature — it carries no
-// verification claim of any kind. The only formally verified item in this app
-// is the Son of Anton accounting-machine model, stated with its claim ceiling
-// in the verify flow; nothing on this page is part of that result.
+// verification claim of any kind.
 
 type Block = { p: string } | { ul: string[] } | { ol: string[] };
 type Slide = { title: string; blocks: Block[] };
@@ -118,8 +116,8 @@ export default function Paper() {
         Historical reference: the project's first code sketch is kept in this repo at{" "}
         <code>docs/reference/son_of_anton_sketch.rs</code> (
         <a href="/reference/son_of_anton_sketch.rs" target="_blank" rel="noreferrer">view the early sketch</a>
-        ) — <b>early sketch — not the verified program</b>. It predates the program that was modelled and
-        proved in the verify flow, differs from it materially (placeholder program ID, unchecked
+        ) — <b>an early sketch, never verified</b>. It predates the program in Anton's Son of Anton
+        preset, differs from it materially (placeholder program ID, unchecked
         arithmetic, no agent registry), and is covered by no verification result. See{" "}
         <code>docs/reference/README.md</code> for the full divergence note.
       </div>

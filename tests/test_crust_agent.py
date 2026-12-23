@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import unittest
 
-from aristotle_solana.crust_agent import GOALS, Lean, SCHEMA, run_goal, replay_proof
+from anton.crust_agent import GOALS, Lean, SCHEMA, run_goal, replay_proof
 
 
 class FakeLean:

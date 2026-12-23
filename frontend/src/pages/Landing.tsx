@@ -2,10 +2,10 @@ import { Link } from "react-router-dom";
 import { Login } from "../auth";
 
 const STEPS = [
-  ["Bring your code", "Upload Solana, EVM, Rust, C, Verilog or Lean. A secret scan runs before anything can leave."],
-  ["Agree on the rules", "Anton drafts the properties your code must keep. You edit them and approve them."],
-  ["Prove what can be proved", "Our own Lean prover works on every open lemma. The Lean checker decides, not the model."],
-  ["Read an honest report", "Proved, refuted and unresolved are kept apart. Out of budget is never a pass."],
+  ["Bring your code", "Rust, Solidity, C, Verilog or Lean. A scan for secrets runs before anything is sent on."],
+  ["Agree on the rules", "Write down what must always hold. Anton can start the list and draft the Lean. You approve both."],
+  ["Prove what can be proved", "Our own prover works on every open theorem. The Lean kernel decides, not the model."],
+  ["Read an honest report", "Each rule is proved or unresolved, with the reason. A run that failed has no verdict."],
 ];
 
 export default function Landing({ ready }: { ready: boolean }) {

@@ -1,4 +1,4 @@
-"""Test harness: no network, mocked Aristotle, throwaway data dir."""
+"""Test harness: no network, a stand-in prover, a throwaway data dir."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import socket
 import pytest
 from fastapi.testclient import TestClient
 
-from aristotle_api.config import DEFAULT_DYNAMIC_ENVIRONMENT_ID, Settings
-from aristotle_api.gateway import MockGateway
-from aristotle_api.main import create_app
+from anton_api.config import DEFAULT_DYNAMIC_ENVIRONMENT_ID, Settings
+from anton_api.main import create_app
+from fakes import FakeProver, wait
 
 _real_connect = socket.socket.connect
 
@@ -24,7 +24,8 @@ def _guarded_connect(self, address):
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", _guarded_connect)
-    monkeypatch.delenv("ARISTOTLE_API_KEY", raising=False)
+    for name in ("LEAN_PROVER_URL", "LEAN_PROVER_API_KEY", "LEAN_PROVER_LOCAL_URL", "GATEWAY_API_KEY", "OPENROUTER_API_KEY", "CLAWD_CLEF_MODEL"):
+        monkeypatch.delenv(name, raising=False)
 
 
 
@@ -73,36 +74,13 @@ def sign_test_token(**claims) -> str:
     return pyjwt.encode(payload, key, algorithm="RS256", headers={"kid": "test-1"})
 
 
-class Clock:
-    def __init__(self) -> None:
-        self.t = 1000.0
-
-    def __call__(self) -> float:
-        return self.t
-
-    def advance(self, s: float) -> None:
-        self.t += s
-
-
-@pytest.fixture
-def clock():
-    return Clock()
-
-
-@pytest.fixture
-def gw(clock):
-    return MockGateway(clock=clock, run_seconds=30, credits_per_second=2.0, starting_credits=500)
-
-
 @pytest.fixture
 def settings(tmp_path):
     _, jwks = _auth_pair()
     env = DEFAULT_DYNAMIC_ENVIRONMENT_ID
     return Settings(
-        mode="mock",
         data_dir=tmp_path / "data",
-        cap_poll_seconds=3600,
-        default_cap_credits=300,
+        stream_interval_seconds=0.02,
         dynamic_environment_id=env,
         dynamic_issuer=f"app.dynamicauth.com/{env}",
         dynamic_audience=env,
@@ -116,41 +94,51 @@ def auth_token():
 
 
 @pytest.fixture
-def client(settings, gw, auth_token):
-    app = create_app(settings, gw)
+def prover():
+    return FakeProver()
+
+
+@pytest.fixture
+def raw_client(settings, prover):
+    """No Authorization header."""
+    app = create_app(settings, prover)
     with TestClient(app) as c:
-        c.headers["Authorization"] = f"Bearer {auth_token}"
-        c.gw = gw
         c.app_ = app
-        c.auth_token = auth_token
         yield c
 
 
 @pytest.fixture
-def raw_client(settings, gw):
-    """TestClient with no Authorization header."""
-    app = create_app(settings, gw)
-    with TestClient(app) as c:
-        c.gw = gw
-        c.app_ = app
-        yield c
+def client(raw_client, auth_token):
+    raw_client.headers["Authorization"] = f"Bearer {auth_token}"
+    return raw_client
 
 
-def make_vault(client, **kw) -> dict:
-    body = {"run_cargo": False, **kw}
-    r = client.post("/api/codegen", json=body)
+@pytest.fixture
+def other():
+    """Another signed-in person."""
+    return {"Authorization": f"Bearer {sign_test_token(sub='someone-else')}"}
+
+
+def make_vault(client, approve: bool = True, **kw) -> dict:
+    r = client.post("/api/codegen", json={"run_cargo": False, **kw})
     assert r.status_code == 200, r.text
-    b = r.json()
-    # Son of Anton spec-approval gate: codegen bundles carry a SPEC.md, and
-    # submit prepare is blocked until it is approved. The standard fixture
-    # approves it; gate tests build/approve explicitly or edit the spec after.
-    if b.get("spec"):
-        ra = client.post(f"/api/bundles/{b['id']}/spec/approve")
-        assert ra.status_code == 200, ra.text
-        b = client.get(f"/api/bundles/{b['id']}").json()
-    return b
+    if approve:
+        r = client.post(f"/api/bundles/{r.json()['id']}/approve")
+        assert r.status_code == 200, r.text
+    return r.json()
 
 
-def submit_payload(bundle_id: str, **kw) -> dict:
-    return {"bundle_id": bundle_id, "name": "clawd/test", "scope": "supplied_code_only", "cap_credits": 10.0,
-            "cancel_at_cap": True, "questions": True, **kw}
+def upload(client, files: dict[str, str], name: str = "proj", **kw) -> dict:
+    r = client.post("/api/bundles/upload", files=[("files", (k, v.encode())) for k, v in files.items()], data={"name": name}, **kw)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def start(client, bid: str, path: str = "runs", **body) -> dict:
+    r = client.post(f"/api/bundles/{bid}/{path}", json=body or None)
+    assert r.status_code == 202, r.text
+    return r.json()
+
+
+def finish(client, run: dict) -> dict:
+    return wait(lambda: (lambda r: None if r["run"]["active"] else r)(client.get(f"/api/runs/{run['id']}").json()))
