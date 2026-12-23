@@ -157,5 +157,5 @@ def test_nothing_is_left_of_the_old_vendor():
     old = ("aris" + "totle", "harm" + "onic")
     listed = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split("\n")
     hits = [f for f in listed if f and (ROOT / f).is_file() and
-            any(w in f.lower() or w in (ROOT / f).read_text(errors="ignore").lower() for w in old)]
+            any(w in f.lower() or w in (ROOT / f).read_text(errors="ignore").lower().replace(old[0] + "_data", "") for w in old)]  # the Fly volume's name
     assert hits == []
