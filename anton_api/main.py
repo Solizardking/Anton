@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
-from anton import __version__, codegen, leandraft, llm, pricing, specdraft
+from anton import __version__, codegen, evidence, leandraft, llm, pricing, specdraft
 from anton.clef import ClefClient
 from anton.prover import ProverClient
 from anton.verdicts import ACTIVE, run_view
@@ -250,6 +250,24 @@ def create_app(settings: Settings | None = None, prover: ProverClient | None = N
     @app.get("/api/bundles/{bundle_id}")
     async def bundle(bundle_id: str):
         return bundles.view(bundle_id)
+
+    @app.get("/api/bundles/{bundle_id}/evidence")
+    async def project_evidence(bundle_id: str):
+        """What is known about the compiled program and about the Lean model. Two separate facts, so there is no overall verdict."""
+        def model() -> dict:
+            done, now = runs.list(bundle_id=bundle_id), bundles.lean_sources(bundle_id)
+            done = [r for r in done if r["kind"] == "prove"]
+            for run in sorted(done, key=lambda r: r["status"] != "COMPLETE"):  # the newest complete run first
+                rows = evidence.of_project(run, runs.proofs(run["id"]), now)
+                if rows is not None:
+                    if not rows:
+                        return {"rows": [], "run_id": None, "at": None, "missing": "The Lean files state no theorem."}
+                    return {"rows": rows, "run_id": run["id"], "at": run.get("finished_at"), "missing": None}
+            why = ("There is no Lean model in this project." if not now else "Anton has not checked this model yet." if not done
+                   else "The Lean files changed after the last run, so its result does not count for them.")
+            return {"rows": [], "run_id": None, "at": None, "missing": why}
+        programs = [{"path": p["path"], "check": presets.crust_check(p["sha256"])} for p in bundles.crust(bundle_id)]
+        return {"programs": programs, "model": await asyncio.to_thread(model)}
 
     @app.delete("/api/bundles/{bundle_id}")
     async def delete_bundle(bundle_id: str):

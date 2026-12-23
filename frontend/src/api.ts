@@ -39,6 +39,15 @@ export interface CrustProgram {
   path: string; sha256: string;
   declared: { rules: CrustRule[]; compiler: CrustCompiler; repo: string; commit: string; source: string } | null;
 }
+export interface EvidenceRow {
+  kind: "model" | "executable"; scope: string; tool: Record<string, string>; source: { path: string; sha256: string };
+  artifact: { bytes: number; sha256: string } | null; assumptions: string[];
+  obligations: { id: string; verdict: string; reason: string | null }[];
+}
+export interface Evidence {
+  programs: { path: string; check: { row: EvidenceRow; repo: string; commit: string } | null }[];
+  model: { rows: EvidenceRow[]; run_id: string | null; at: number | null; missing: string | null };
+}
 export interface CrustCatalog {
   repo: string; commit: string; compiler: CrustCompiler;
   examples: { id: string; title: string; about: string; rules: CrustRule[]; has_model: boolean }[];
@@ -85,6 +94,7 @@ export const api = {
   setup: () => call<Setup>("GET", "/setup"),
   bundles: () => call<{ bundles: BundleRow[] }>("GET", "/bundles"),
   bundle: (b: string) => call<Bundle>("GET", `/bundles/${id(b)}`),
+  evidence: (b: string) => call<Evidence>("GET", `/bundles/${id(b)}/evidence`),
   deleteBundle: (b: string) => call<unknown>("DELETE", `/bundles/${id(b)}`),
   vault: (p: Record<string, unknown>) => call<Bundle>("POST", "/codegen", p),
   upload: (fd: FormData) => call<Bundle>("POST", "/bundles/upload", fd),

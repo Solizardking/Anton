@@ -1,9 +1,9 @@
-"""Copy Crust's example programs into Anton, with the rules that Crust's own parser reads in them.
+"""Copy Crust's example programs into Anton, with the rules they declare and what Crust proves about the compiled bytes.
 
     python3 scripts/crust_examples.py --crust ../crust
 
-Needs a checkout of https://github.com/Solizardking/Crust and the Python packages it uses. Anton itself never parses
-Crust: it shows what this wrote. The copies are Apache-2.0, like the originals. Read the new programs before you commit.
+Needs a checkout of https://github.com/Solizardking/Crust, the Python packages it uses, Z3 and Lean 4.36.0. It takes a
+minute or two. Anton itself never runs Crust: it shows what this wrote. The copies are Apache-2.0, like the originals. Read the new programs before you commit.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "anton_api/presets/crust"
@@ -54,16 +55,28 @@ def catalog(crust: Path) -> tuple[dict, dict[str, bytes]]:
             "compiler": {"version": __version__, "sha256": compiler_sha256()}, "examples": examples}, files
 
 
+def check(crust: Path, name: str) -> dict:
+    """Crust compiles the program and proves its rules, here and now. Returns its `executable` row as Crust wrote it."""
+    sys.path.insert(0, str(crust))
+    from verify.evidence_set import executable_row
+    return executable_row(f"examples/programs/{name}.crust", crust)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--crust", type=Path, required=True, help="a clean checkout of Crust")
-    data, files = catalog(ap.parse_args(argv).crust.resolve())
+    crust = ap.parse_args(argv).crust.resolve()
+    data, files = catalog(crust)
+    with ProcessPoolExecutor(max_workers=3) as pool:
+        checks = dict(zip(TITLES, pool.map(check, [crust] * len(TITLES), TITLES)))
     OUT.mkdir(parents=True, exist_ok=True)
     for name, raw in files.items():
         (OUT / name).write_bytes(raw)
     (OUT / "catalog.json").write_text(json.dumps(data, indent=1) + "\n")
+    (OUT / "checks.json").write_text(json.dumps(checks, indent=1) + "\n")
     for e in data["examples"]:
-        print(f"{e['id']}: {len(e['rules'])} rules")
+        found = checks[e["id"]]["obligations"]
+        print(f"{e['id']}: {len(e['rules'])} rules, Crust proved {sum(o['verdict'] == 'proved' for o in found)} of {len(found)}")
     print(f"Crust {data['compiler']['version']} at {data['commit'][:7]}")
     return 0
 

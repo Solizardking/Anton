@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, type Bundle, type RunRow, type Setup } from "../api";
 import { ErrorBox, RunTable, useAction, when } from "../components";
+import { EvidencePanel } from "../components/EvidencePanel";
 import { CrustRules } from "../components/CrustRules";
 
 const MODEL = "proofs/Model.lean";
@@ -118,6 +119,8 @@ export default function ProjectPage() {
         {active && <Link to={`/runs/${active.id}`}>Follow it</Link>}
       </div>
       <p className="muted small">Your Lean files go to our own prover. It fills in open proofs, and the Lean kernel checks the result. You can close the page while it works.</p>
+
+      {b.crust.length > 0 && <EvidencePanel project={b} />}
 
       {runs.length > 0 && <><h2>Runs</h2><RunTable runs={runs} project={false} /></>}
       <details><summary>All files ({b.files.length})</summary><ul className="small mono">{b.files.map((f) => <li key={f.path}>{f.path}</li>)}</ul></details>
