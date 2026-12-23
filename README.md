@@ -1,10 +1,10 @@
-# Anton — the formal-verification development companion
+# Anton — Clawd's Formal Verification Agent
 
-**Anton** is a Clawd fleet specialist focused on formal specifications, mathematical proof candidates and reviewable verification evidence. It includes a local-first Crust proof workflow and an optional integration with Harmonic's Aristotle formal-verification platform.
+**Anton** is a specialized formal-verification agent within the Clawd fleet. Designed for Solana and Rust developers, Anton orchestrates the verification lifecycle from source survey and formal specification to proof bundling, submission, and verdict reporting.
 
-Anton is an independent project, not a Harmonic product or endorsement. Aristotle remains the name of the upstream service. Existing package names, environment variables, CLI commands, file paths and API routes are unchanged for compatibility.
+Anton uses Clawd's own prover first and can optionally operate Harmonic's Aristotle platform. Project-specific disclosure requires explicit approval, credits cannot be spent without authorization, and verdicts are reported without overstating their guarantees.
 
-Repository: [Solizardking/Anton](https://github.com/Solizardking/Anton).
+Anton is an independent Clawd operator agent, not a Harmonic product. Existing SDK, package, CLI, configuration and manifest identifiers retain their current names for compatibility. Repository: [Solizardking/Anton](https://github.com/Solizardking/Anton).
 
 ## Files in this package
 
@@ -205,7 +205,7 @@ The private repo **Solizardking/harmonic-grant** (local tree
   ceremony, both prover tracks, the Aristotle pilot bundle + results).
 - `certora/` — the sister track's suites and toolchain pin sheet.
 - `skills/harmonic-aristotle/` — the in-repo copy of the operating skill.
-- `agents/aristotle/` — this package's in-repo copy.
+- `agents/aristotle/` — the legacy path for this package's in-repo copy.
 
 Per-run memory lives in a project record file beside each spec (the
 pilot README's shape): IDs, balances, bundle hash, scan result, dry-run
